@@ -1,6 +1,7 @@
 import { ChevronDown, Power, Rocket } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '@/components/ui'
+import { Button, toast } from '@/components/ui'
+import { api, errorMessage } from '@/lib/api'
 import { bootAction, powerAction } from '@/hooks/queries'
 import type { BootTarget, Device, PowerAction } from '@/lib/types'
 import { ACTION_LABEL, BOOT_LABEL } from '@/lib/utils'
@@ -43,6 +44,16 @@ function Item({ onClick, children, disabled }: { onClick: () => void; children: 
   )
 }
 
+/** Works without AMT: a broadcast magic packet to the device's MAC. */
+async function wakeOnLan(device: Device) {
+  try {
+    const r = await api.post<{ mac: string }>(`/devices/${device.id}/wol`)
+    toast.ok(t('Wake-on-LAN enviado a {name} ({mac})', { name: device.name, mac: r.mac }))
+  } catch (e) {
+    toast.error(errorMessage(e))
+  }
+}
+
 const ALL_ACTIONS: PowerAction[] = ['on', 'graceful_off', 'graceful_reset', 'off', 'reset', 'power_cycle']
 
 export function PowerMenu({ device, size }: { device: Device; size?: 'sm' | 'md' }) {
@@ -50,20 +61,31 @@ export function PowerMenu({ device, size }: { device: Device; size?: 'sm' | 'md'
   const online = device.status.amt_state === 'online'
   return (
     <Menu label={t('Energía')} icon={<Power className="h-3.5 w-3.5" />} size={size}>
-      {(close) =>
-        ALL_ACTIONS.map((a) => (
+      {(close) => (
+        <>
+          {ALL_ACTIONS.map((a) => (
+            <Item
+              key={a}
+              disabled={!online || !avail.has(a)}
+              onClick={() => {
+                close()
+                powerAction(device, a)
+              }}
+            >
+              {ACTION_LABEL[a]}
+            </Item>
+          ))}
+          <div className="my-1 border-t border-line" />
           <Item
-            key={a}
-            disabled={!online || !avail.has(a)}
             onClick={() => {
               close()
-              powerAction(device, a)
+              wakeOnLan(device)
             }}
           >
-            {ACTION_LABEL[a]}
+            {t('Wake-on-LAN')}
           </Item>
-        ))
-      }
+        </>
+      )}
     </Menu>
   )
 }

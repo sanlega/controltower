@@ -388,4 +388,9 @@ export const en: Record<string, string> = {
   "Descargas en el servidor": "Server downloads",
   "Cancelar descarga": "Cancel download",
   "Quitar de la lista": "Remove from list",
+  "Wake-on-LAN": "Wake-on-LAN",
+  "Wake-on-LAN enviado a {name} ({mac})": "Wake-on-LAN sent to {name} ({mac})",
+  "MAC para Wake-on-LAN": "Wake-on-LAN MAC",
+  "Vacío = usar la del inventario de AMT.":
+    "Empty = use the one from the AMT inventory.",
 };

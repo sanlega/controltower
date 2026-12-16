@@ -22,6 +22,7 @@ export function DeviceForm({ open, onClose, device }: { open: boolean; onClose: 
     kvm_transport: device?.kvm_transport ?? 'intel',
     keyboard_layout: device?.keyboard_layout ?? 'physical',
     notes: device?.notes ?? '',
+    wol_mac: device?.settings?.wol_mac ?? '',
     tags: device?.tags.join(', ') ?? '',
     group_ids: device?.groups.map((g) => g.id) ?? ([] as string[]),
   }))
@@ -110,6 +111,9 @@ export function DeviceForm({ open, onClose, device }: { open: boolean; onClose: 
             <Input type="password" autoComplete="new-password" value={f.rfb_password} onChange={(e) => up('rfb_password', e.target.value)} />
           </Field>
         )}
+        <Field label={t('MAC para Wake-on-LAN')} hint={t('Vacío = usar la del inventario de AMT.')}>
+          <Input value={f.wol_mac} onChange={(e) => up('wol_mac', e.target.value)} placeholder="aa:bb:cc:dd:ee:ff" className="font-mono" />
+        </Field>
         <Field label={t('Etiquetas')} hint={t('Separadas por comas.')}>
           <Input value={f.tags} onChange={(e) => up('tags', e.target.value)} placeholder="aula, planta-1" />
         </Field>

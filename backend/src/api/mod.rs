@@ -43,6 +43,7 @@ pub fn routes() -> Router<AppState> {
         .route("/devices/{id}/events", get(ops::get_events))
         .route("/devices/{id}/power", post(ops::post_power))
         .route("/devices/{id}/boot", post(ops::post_boot))
+        .route("/devices/{id}/wol", post(devices::wol::post_wol))
         .route("/devices/{id}/kvm/enable", post(ops::kvm_enable))
         .route(
             "/devices/{id}/kvm/sessions",
@@ -62,6 +63,7 @@ pub fn routes() -> Router<AppState> {
         .route("/bulk/status", post(bulk::status))
         .route("/bulk/inventory", post(bulk::inventory))
         .route("/bulk/boot", post(bulk::boot))
+        .route("/bulk/wol", post(bulk::wol))
         .route("/bulk/operations", get(bulk::recent))
         .route("/bulk/operations/{id}", get(bulk::get))
         .route("/images", get(media::list_images))

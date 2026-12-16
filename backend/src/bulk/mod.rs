@@ -32,6 +32,7 @@ enum Op {
     Boot(BootTarget),
     Status,
     Inventory,
+    Wol,
 }
 
 impl Op {
@@ -42,6 +43,7 @@ impl Op {
             Op::Boot(t) => format!("boot.{}", v(serde_json::to_value(t).unwrap())),
             Op::Status => "status".into(),
             Op::Inventory => "inventory".into(),
+            Op::Wol => "wol".into(),
         }
     }
     fn destructive(&self) -> bool {
@@ -143,6 +145,7 @@ async fn start(st: AppState, u: AuthUser, t: Target, op: Op) -> ApiResult<Json<V
                     Op::Boot(t) => ops::boot_action(&st, &did, t, true, &user, &op_id).await.map(|_| "arranque configurado".to_string()),
                     Op::Status => ops::refresh_status(&st, &did).await.map(|v| format!("AMT {}", v["amt_state"].as_str().unwrap_or("?"))),
                     Op::Inventory => ops::refresh_inventory(&st, &did).await.map(|_| "inventario actualizado".to_string()),
+                    Op::Wol => crate::devices::wol::wake(&st, &did, &user).await.map(|v| format!("Wake-on-LAN enviado a {}", v["mac"].as_str().unwrap_or("?"))),
                 };
                 let (status, code, msg) = match &r {
                     Ok(m) => ("success", None, m.clone()),
@@ -269,4 +272,11 @@ pub async fn recent(State(st): State<AppState>, _u: AuthUser) -> ApiResult<Json<
         .into_iter()
         .map(|o| json!({"id": o.0, "username": o.1, "operation": o.2, "status": o.3, "total": o.4, "succeeded": o.5, "failed": o.6, "created_at": o.7}))
         .collect::<Vec<_>>())))
+}
+pub async fn wol(
+    State(st): State<AppState>,
+    u: AuthUser,
+    Json(t): Json<Target>,
+) -> ApiResult<Json<Value>> {
+    start(st, u, t, Op::Wol).await
 }

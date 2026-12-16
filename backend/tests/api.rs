@@ -415,6 +415,58 @@ async fn image_download_rejects_unsafe_targets() {
 }
 
 #[tokio::test]
+async fn wake_on_lan_uses_device_mac_and_allowed_network() {
+    let s = start().await;
+    let c = Client::login(&s.base).await;
+    let dev = |mac: &str| json!({"name": "pc-wol", "host": "10.250.0.20", "username": "admin", "password": AMT_PW, "wol_mac": mac});
+    let (st, _) = c
+        .send(
+            reqwest::Method::POST,
+            "/devices",
+            Some(dev("not-a-mac")),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, d) = c
+        .send(reqwest::Method::POST, "/devices", Some(dev("")), true)
+        .await;
+    assert_eq!(st, StatusCode::CREATED, "{d}");
+    let id = d["id"].as_str().unwrap().to_string();
+    // No MAC set and no inventory yet: clear error.
+    let (st, b) = c
+        .send(
+            reqwest::Method::POST,
+            &format!("/devices/{id}/wol"),
+            Some(json!({})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{b}");
+    let (st, d) = c
+        .send(
+            reqwest::Method::PATCH,
+            &format!("/devices/{id}"),
+            Some(json!({"wol_mac": "02-00-00-AA-BB-CC"})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{d}");
+    assert_eq!(d["settings"]["wol_mac"], "02:00:00:aa:bb:cc");
+    let (st, b) = c
+        .send(
+            reqwest::Method::POST,
+            &format!("/devices/{id}/wol"),
+            Some(json!({})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{b}");
+    assert_eq!(b["mac"], "02:00:00:aa:bb:cc");
+    assert!(b["sent_to"].to_string().contains("10.250.0.255:9"), "{b}");
+}
+
+#[tokio::test]
 async fn invalid_config_fails_with_clear_error() {
     let dir = temp_dir();
     let out = base_cmd(&dir, free_port())

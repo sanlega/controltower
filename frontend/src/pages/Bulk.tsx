@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { LayoutGrid, RefreshCw, X } from 'lucide-react'
+import { LayoutGrid, RefreshCw, X, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PageHeader } from '@/components/Layout'
@@ -16,9 +16,9 @@ const BOOT: BootTarget[] = ['bios', 'pxe', 'hard_drive', 'optical', 'normal']
 
 type Target = { device_ids?: string[]; group_id?: string }
 
-async function runBulk(target: Target, count: number, kind: 'power' | 'boot' | 'status', value?: string) {
-  const what = kind === 'power' ? ACTION_LABEL[value!] : kind === 'boot' ? t('Arranque: {target}', { target: BOOT_LABEL[value!] }) : t('Refrescar estado')
-  if (kind !== 'status' && !(kind === 'power' && value === 'on')) {
+async function runBulk(target: Target, count: number, kind: 'power' | 'boot' | 'status' | 'wol', value?: string) {
+  const what = kind === 'power' ? ACTION_LABEL[value!] : kind === 'boot' ? t('Arranque: {target}', { target: BOOT_LABEL[value!] }) : kind === 'wol' ? t('Wake-on-LAN') : t('Refrescar estado')
+  if (kind !== 'status' && kind !== 'wol' && !(kind === 'power' && value === 'on')) {
     const ok = await confirmAction({
       title: t('{what} en {count} equipo(s)', { what, count }),
       message: t('Se ejecutará en paralelo (con límite de concurrencia). Los equipos encendidos pueden perder datos no guardados.'),
@@ -61,6 +61,9 @@ export function BulkBar({ ids, onClear }: { ids: string[]; onClear: () => void }
           </option>
         ))}
       </Select>
+      <Button size="sm" onClick={() => runBulk({ device_ids: ids }, ids.length, 'wol')}>
+        <Zap className="h-3.5 w-3.5" /> {t('Wake-on-LAN')}
+      </Button>
       <Button size="sm" onClick={() => runBulk({ device_ids: ids }, ids.length, 'status')}>
         <RefreshCw className="h-3.5 w-3.5" /> {t('Refrescar estado')}
       </Button>
@@ -130,7 +133,7 @@ export function BulkPage() {
   const [scope, setScope] = useState('all')
   const target: Target = scope === 'all' ? { device_ids: devices.data?.map((d) => d.id) ?? [] } : { group_id: scope }
   const count = scope === 'all' ? (devices.data?.length ?? 0) : (groups.data?.find((g) => g.id === scope)?.device_count ?? 0)
-  const run = (k: 'power' | 'boot' | 'status', v?: string) => runBulk(target, count, k, v).then(() => ops.refetch())
+  const run = (k: 'power' | 'boot' | 'status' | 'wol', v?: string) => runBulk(target, count, k, v).then(() => ops.refetch())
 
   return (
     <div>
@@ -163,6 +166,9 @@ export function BulkPage() {
                   {BOOT_LABEL[b]}
                 </Button>
               ))}
+              <Button disabled={!count} variant="outline" onClick={() => run('wol')}>
+                <Zap className="h-4 w-4" /> {t('Wake-on-LAN')}
+              </Button>
               <Button disabled={!count} variant="ghost" onClick={() => run('status')}>
                 <RefreshCw className="h-4 w-4" /> {t('Refrescar estado')}
               </Button>

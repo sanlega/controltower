@@ -82,6 +82,7 @@ export interface Device {
   capabilities_updated_at: string | null
   sessions: RemoteSessionInfo[]
   has_rfb_password: boolean
+  settings?: { wol_mac?: string }
   media: MediaStatus | null
 }
 

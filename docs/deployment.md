@@ -42,6 +42,17 @@ Abre `https://<host>.<tailnet>.ts.net` y pon esa URL en `APP_BASE_URL`.
 3. No asignes dominio público. Si Dokploy publica a través de su proxy, restringe el acceso a la interfaz de Tailscale o usa `tailscale serve` en el host como arriba.
 4. Comprueba que el contenedor llega a la LAN AMT: en la app, ficha del equipo → «Probar conexión». Si da timeout, revisa rutas y firewall entre la red Docker y `192.168.1.0/24`.
 
+## Wake-on-LAN
+
+El paquete mágico se envía por broadcast UDP (puerto 9) a `255.255.255.255` y al broadcast de la red de `AMT_ALLOWED_CIDRS` que contiene al equipo (p. ej. `192.168.1.255`). La MAC sale de la ficha del equipo o, si no se indica, del inventario de AMT.
+
+Con la red *bridge* por defecto de Docker los broadcasts **no salen a la LAN**. Opciones:
+
+- Ejecutar el contenedor con `network_mode: host` (y quitar `ports:`; la app escucha entonces en el `APP_BIND` del host).
+- O permitir el reenvío del broadcast dirigido en el host: `sysctl -w net.ipv4.conf.all.bc_forwarding=1 net.ipv4.conf.<interfaz-lan>.bc_forwarding=1` (y `net.ipv4.conf.docker0.bc_forwarding=1`).
+
+Además, el equipo debe tener Wake-on-LAN activado en la BIOS (en HP: «S5 Wake on LAN») y estar conectado por cable.
+
 ## Copias de seguridad
 
 Para el contenedor y copia el volumen:

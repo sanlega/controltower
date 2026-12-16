@@ -1,6 +1,7 @@
 //! Devices: persistence, encrypted credentials, policy-checked connections and CRUD API.
 
 pub mod ops;
+pub mod wol;
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -202,6 +203,8 @@ pub struct DeviceInput {
     pub notes: Option<String>,
     pub tags: Option<Vec<String>>,
     pub group_ids: Option<Vec<String>>,
+    /// MAC for Wake-on-LAN ("" clears it; unset falls back to the AMT inventory).
+    pub wol_mac: Option<String>,
 }
 
 fn validate(st: &AppState, i: &DeviceInput, creating: bool) -> ApiResult<()> {
@@ -253,6 +256,40 @@ fn validate(st: &AppState, i: &DeviceInput, creating: bool) -> ApiResult<()> {
         || i.password.as_ref().is_some_and(|p| p.len() > 255)
     {
         return Err(ApiError::bad_request("usuario/contraseña demasiado largos"));
+    }
+    if i.wol_mac
+        .as_ref()
+        .is_some_and(|m| !m.is_empty() && wol::parse_mac(m).is_none())
+    {
+        return Err(ApiError::bad_request(
+            "MAC inválida (formato aa:bb:cc:dd:ee:ff)",
+        ));
+    }
+    Ok(())
+}
+
+/// Store or clear the Wake-on-LAN MAC inside the device's settings JSON.
+async fn set_wol_mac(tx: &mut sqlx::SqliteConnection, id: &str, i: &DeviceInput) -> ApiResult<()> {
+    match i.wol_mac.as_deref().map(str::trim) {
+        None => {}
+        Some("") => {
+            sqlx::query(
+                "UPDATE devices SET settings = json_remove(settings, '$.wol_mac') WHERE id = ?",
+            )
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        Some(m) => {
+            let mac = wol::parse_mac(m).map(wol::format_mac);
+            sqlx::query(
+                "UPDATE devices SET settings = json_set(settings, '$.wol_mac', ?) WHERE id = ?",
+            )
+            .bind(mac)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        }
     }
     Ok(())
 }
@@ -399,6 +436,7 @@ pub async fn insert_device(st: &AppState, i: &DeviceInput, source: &str) -> ApiR
         .execute(&mut *tx)
         .await?;
     set_tags_groups(&mut tx, &id, i).await?;
+    set_wol_mac(&mut tx, &id, i).await?;
     tx.commit().await?;
     Ok(id)
 }
@@ -510,6 +548,7 @@ pub async fn update(
             .await?;
     }
     set_tags_groups(&mut tx, &id, &i).await?;
+    set_wol_mac(&mut tx, &id, &i).await?;
     tx.commit().await?;
     let row = st.devices.row(&id).await?;
     let changed: Vec<&str> = [
@@ -526,6 +565,7 @@ pub async fn update(
         ("keyboard_layout", i.keyboard_layout.is_some()),
         ("tags", i.tags.is_some()),
         ("groups", i.group_ids.is_some()),
+        ("wol_mac", i.wol_mac.is_some()),
     ]
     .into_iter()
     .filter_map(|(k, v)| v.then_some(k))
@@ -600,6 +640,7 @@ pub async fn import_env_device(st: &AppState) -> Result<(), String> {
         notes: Some("Importado desde variables de entorno".into()),
         tags: None,
         group_ids: None,
+        wol_mac: None,
     };
     validate(st, &i, true).map_err(|e| e.message)?;
     let id = insert_device(st, &i, "env").await.map_err(|e| e.message)?;
