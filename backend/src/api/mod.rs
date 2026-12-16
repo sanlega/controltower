@@ -397,7 +397,7 @@ async fn ws_kvm(
     let s = st.sessions.claim(&sid, &q.token, &u.id, Kind::Kvm)?;
     Ok(ws
         .max_message_size(1 << 20)
-        .on_upgrade(move |socket| async move {
+        .on_upgrade(move |mut socket| async move {
             let r: Result<String, String> = async {
                 let c = st.devices.conn(&s.device_id).await.map_err(|e| e.message)?;
                 let (transport_name, layout) = s
@@ -419,7 +419,14 @@ async fn ws_kvm(
                     })
                 };
                 s.set_status("connecting");
-                let up = t.connect().await.map_err(|e| e.to_string())?;
+                let up = match t.connect().await {
+                    Ok(up) => up,
+                    Err(e) => {
+                        let r = Err(e.to_string());
+                        kvm::close_with_reason(&mut socket, &r).await;
+                        return r;
+                    }
+                };
                 st.sessions.mark_active(&s.id).await;
                 emit_session(&st, &s, "active");
                 kvm::run_bridge(

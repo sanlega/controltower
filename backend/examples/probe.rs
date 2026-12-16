@@ -17,7 +17,7 @@ async fn main() {
         Duration::from_secs(15),
     )
     .unwrap();
-    if let Some(cls) = std::env::var("ENUM").ok() {
+    if let Ok(cls) = std::env::var("ENUM") {
         for e in c.enumerate(&cls).await.unwrap() {
             println!("{}", e.to_xml());
         }

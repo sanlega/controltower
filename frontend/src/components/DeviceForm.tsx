@@ -1,0 +1,153 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Button, Dialog, ErrorBox, Field, Input, Select, toast } from '@/components/ui'
+import { useGroups } from '@/hooks/queries'
+import { api } from '@/lib/api'
+import type { Device } from '@/lib/types'
+
+/** Create (device undefined) or edit a device. Passwords are write-only: blank = keep current. */
+export function DeviceForm({ open, onClose, device }: { open: boolean; onClose: () => void; device?: Device }) {
+  const qc = useQueryClient()
+  const groups = useGroups()
+  const [f, setF] = useState(() => ({
+    name: device?.name ?? '',
+    host: device?.host ?? '',
+    username: device?.username ?? 'admin',
+    password: '',
+    rfb_password: '',
+    wsman_port: device?.wsman_port ?? 16992,
+    redirection_port: device?.redirection_port ?? 16994,
+    tls: device?.tls ?? false,
+    kvm_transport: device?.kvm_transport ?? 'intel',
+    keyboard_layout: device?.keyboard_layout ?? 'physical',
+    notes: device?.notes ?? '',
+    tags: device?.tags.join(', ') ?? '',
+    group_ids: device?.groups.map((g) => g.id) ?? ([] as string[]),
+  }))
+  const [error, setError] = useState<unknown>(null)
+  const [busy, setBusy] = useState(false)
+  const up = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }))
+
+  const save = async () => {
+    setBusy(true)
+    setError(null)
+    const body: Record<string, unknown> = {
+      ...f,
+      tags: f.tags
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean),
+      wsman_port: Number(f.wsman_port),
+      redirection_port: Number(f.redirection_port),
+    }
+    if (!f.password) delete body.password
+    if (!f.rfb_password) delete body.rfb_password
+    try {
+      if (device) await api.patch(`/devices/${device.id}`, body)
+      else await api.post('/devices', body)
+      toast.ok(device ? 'Equipo actualizado' : 'Equipo añadido')
+      qc.invalidateQueries()
+      onClose()
+    } catch (e) {
+      setError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      wide
+      title={device ? `Editar ${device.name}` : 'Añadir equipo'}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button variant="primary" loading={busy} onClick={save}>
+            Guardar
+          </Button>
+        </>
+      }
+    >
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Nombre">
+          <Input value={f.name} onChange={(e) => up('name', e.target.value)} placeholder="PC-Aula-01" />
+        </Field>
+        <Field label="Host / IP" hint="Debe estar dentro de las redes permitidas (AMT_ALLOWED_CIDRS).">
+          <Input value={f.host} onChange={(e) => up('host', e.target.value)} placeholder="192.168.1.105" />
+        </Field>
+        <Field label="Usuario AMT">
+          <Input value={f.username} onChange={(e) => up('username', e.target.value)} />
+        </Field>
+        <Field label="Contraseña AMT" hint={device ? 'Vacío = mantener la actual.' : 'Se guarda cifrada (AES-256-GCM).'}>
+          <Input type="password" autoComplete="new-password" value={f.password} onChange={(e) => up('password', e.target.value)} />
+        </Field>
+        <Field label="Puerto WS-Man">
+          <Input type="number" value={f.wsman_port} onChange={(e) => up('wsman_port', Number(e.target.value))} />
+        </Field>
+        <Field label="Puerto redirección">
+          <Input type="number" value={f.redirection_port} onChange={(e) => up('redirection_port', Number(e.target.value))} />
+        </Field>
+        <Field label="Transporte KVM">
+          <Select className="w-full" value={f.kvm_transport} onChange={(e) => up('kvm_transport', e.target.value as Device['kvm_transport'])}>
+            <option value="intel">Redirección Intel (16994/16995)</option>
+            <option value="rfb">RFB estándar (5900)</option>
+          </Select>
+        </Field>
+        <Field label="Teclado remoto">
+          <Select className="w-full" value={f.keyboard_layout} onChange={(e) => up('keyboard_layout', e.target.value as Device['keyboard_layout'])}>
+            <option value="physical">Físico (scancodes)</option>
+            <option value="es">Español</option>
+            <option value="us">Inglés (EE. UU.)</option>
+          </Select>
+        </Field>
+        {f.kvm_transport === 'rfb' && (
+          <Field label="Contraseña RFB (puerto 5900)" hint="Vacío = mantener la actual.">
+            <Input type="password" autoComplete="new-password" value={f.rfb_password} onChange={(e) => up('rfb_password', e.target.value)} />
+          </Field>
+        )}
+        <Field label="Etiquetas" hint="Separadas por comas.">
+          <Input value={f.tags} onChange={(e) => up('tags', e.target.value)} placeholder="aula, planta-1" />
+        </Field>
+        <label className="col-span-2 flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={f.tls} onChange={(e) => up('tls', e.target.checked)} />
+          Usar TLS (puertos 16993/16995)
+        </label>
+        {!!groups.data?.length && (
+          <div className="col-span-2">
+            <span className="text-xs font-medium text-muted">Grupos</span>
+            <div className="mt-1 flex flex-wrap gap-3">
+              {groups.data.map((g) => (
+                <label key={g.id} className="flex items-center gap-1.5 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={f.group_ids.includes(g.id)}
+                    onChange={(e) =>
+                      up('group_ids', e.target.checked ? [...f.group_ids, g.id] : f.group_ids.filter((x) => x !== g.id))
+                    }
+                  />
+                  {g.name}
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="col-span-2">
+          <Field label="Notas">
+            <textarea
+              value={f.notes}
+              onChange={(e) => up('notes', e.target.value)}
+              className="min-h-16 w-full rounded-md border border-line bg-bg p-2 text-sm focus:border-accent focus:outline-none"
+            />
+          </Field>
+        </div>
+      </div>
+      <div className="mt-3">
+        <ErrorBox error={error} />
+      </div>
+    </Dialog>
+  )
+}

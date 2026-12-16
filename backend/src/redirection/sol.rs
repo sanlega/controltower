@@ -119,6 +119,6 @@ pub async fn run_bridge(
         }
     }
     .await;
-    let _ = ws.send(Message::Close(None)).await;
+    super::kvm::close_with_reason(&mut ws, &r).await;
     r
 }

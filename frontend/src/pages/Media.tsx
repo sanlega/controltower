@@ -1,0 +1,221 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { Disc3, Trash2, Upload } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { PageHeader } from '@/components/Layout'
+import { Badge, Button, Card, CardHeader, confirmAction, Empty, Field, Select, toast } from '@/components/ui'
+import { useDevices, useImages } from '@/hooks/queries'
+import { api, errorMessage } from '@/lib/api'
+import type { Device, MediaStatus } from '@/lib/types'
+import { formatBytes, formatDate } from '@/lib/utils'
+import { useAuth } from '@/stores/auth'
+
+/** XHR upload so we can show progress (fetch has no upload progress). */
+function uploadWithProgress(file: File, onProgress: (p: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest()
+    x.open('POST', `/api/v1/images?filename=${encodeURIComponent(file.name)}`)
+    x.setRequestHeader('x-csrf-token', useAuth.getState().csrf ?? '')
+    x.setRequestHeader('content-type', 'application/octet-stream')
+    x.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total)
+    x.onload = () => {
+      if (x.status < 300) return resolve()
+      let msg = `HTTP ${x.status}`
+      try {
+        msg = JSON.parse(x.responseText).error.message
+      } catch {
+        /* keep generic */
+      }
+      reject(new Error(msg))
+    }
+    x.onerror = () => reject(new Error('Error de red durante la subida'))
+    x.send(file)
+  })
+}
+
+function Level({ ok, label }: { ok: boolean; label: string }) {
+  return <Badge tone={ok ? 'ok' : 'off'}>{label}</Badge>
+}
+
+function MountStatus({ d, m }: { d: Device; m: MediaStatus }) {
+  const qc = useQueryClient()
+  const unmount = async () => {
+    try {
+      await api.post(`/devices/${d.id}/media/unmount`)
+      qc.invalidateQueries()
+      toast.ok('Imagen desmontada')
+    } catch (e) {
+      toast.error(errorMessage(e))
+    }
+  }
+  return (
+    <div className="space-y-1.5 border-b border-line/60 px-4 py-3 last:border-0">
+      <div className="flex items-center gap-2">
+        <Disc3 className="h-4 w-4 text-sky-300" />
+        <span className="font-medium">{d.name}</span>
+        <span className="text-sm text-muted">← {m.image_name}</span>
+        <Badge tone={m.error ? 'bad' : 'idle'}>{m.state}</Badge>
+        <Button size="sm" variant="danger" className="ml-auto" onClick={unmount}>
+          Desmontar
+        </Button>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        <Level ok={m.levels.redirection_established} label="1. Redirección establecida" />
+        <Level ok={m.levels.firmware_device_enabled} label="2. Dispositivo habilitado en firmware" />
+        <Level ok={m.levels.host_accessing_device} label="3. El equipo está leyendo" />
+      </div>
+      <div className="text-xs text-muted">
+        {m.device === 'cdrom' ? 'CD-ROM' : 'Disco extraíble'} · {formatBytes(m.bytes_sent)} enviados · {m.reads} lecturas · desde {formatDate(m.started_at)}
+        {m.firmware && ` · firmware: ${m.firmware}`}
+      </div>
+      {(m.error || m.last_firmware_error) && <div className="text-xs text-red-300">{m.error ?? m.last_firmware_error}</div>}
+    </div>
+  )
+}
+
+export function MediaPage() {
+  const qc = useQueryClient()
+  const images = useImages()
+  const devices = useDevices()
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [progress, setProgress] = useState<number | null>(null)
+  const [dev, setDev] = useState('')
+  const [img, setImg] = useState('')
+  const [start, setStart] = useState('reboot')
+  const [boot, setBoot] = useState(true)
+  const [busy, setBusy] = useState(false)
+
+  const upload = async (f: File) => {
+    setProgress(0)
+    try {
+      await uploadWithProgress(f, setProgress)
+      toast.ok(`${f.name} subida`)
+      qc.invalidateQueries({ queryKey: ['images'] })
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setProgress(null)
+    }
+  }
+
+  const del = async (id: string, name: string) => {
+    if (!(await confirmAction({ title: `Borrar ${name}`, message: 'Se eliminará el fichero del servidor.', danger: true, confirmLabel: 'Borrar' }))) return
+    try {
+      await api.del(`/images/${id}`)
+      qc.invalidateQueries({ queryKey: ['images'] })
+    } catch (e) {
+      toast.error(errorMessage(e))
+    }
+  }
+
+  const mount = async () => {
+    const d = devices.data?.find((x) => x.id === dev)
+    if (!d) return
+    if (boot && !(await confirmAction({ title: `Montar y arrancar ${d.name}`, message: 'Se configurará el arranque desde el medio virtual y el equipo se reiniciará (o encenderá).', danger: d.status.power_state === 'on', confirmLabel: 'Montar y arrancar' }))) return
+    setBusy(true)
+    try {
+      await api.post(`/devices/${dev}/media/mount`, { image_id: img, start, boot, confirm: boot })
+      toast.ok('Imagen montada')
+      qc.invalidateQueries()
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const mounted = devices.data?.filter((d) => d.media) ?? []
+  const data = images.data
+
+  return (
+    <div>
+      <PageHeader
+        title="Medios virtuales"
+        subtitle="Imágenes ISO/IMG servidas al equipo por USB-R/IDE-R"
+        actions={
+          <>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".iso,.img"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                if (f) upload(f)
+                e.target.value = ''
+              }}
+            />
+            <Button variant="primary" loading={progress != null} onClick={() => fileRef.current?.click()}>
+              <Upload className="h-4 w-4" /> {progress != null ? `Subiendo ${Math.round(progress * 100)}%` : 'Subir imagen'}
+            </Button>
+          </>
+        }
+      />
+      <div className="grid gap-4 p-6 xl:grid-cols-2">
+        <Card>
+          <CardHeader title="Imágenes" actions={data && <span className="text-xs text-muted">{formatBytes(data.used_bytes)} de {formatBytes(data.max_bytes)}</span>} />
+          {!data?.images.length ? (
+            <Empty>No hay imágenes. Sube una ISO (CD) o IMG (disco).</Empty>
+          ) : (
+            data.images.map((i) => (
+              <div key={i.id} className="flex items-center gap-2 border-b border-line/60 px-4 py-2 last:border-0">
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm">{i.filename}</div>
+                  <div className="text-xs text-muted" title={`SHA-256 ${i.sha256}`}>
+                    {formatBytes(i.size)} · {formatDate(i.created_at)}
+                  </div>
+                </div>
+                {i.mounted_on && <Badge tone="idle">montada</Badge>}
+                <Button size="icon" variant="ghost" disabled={!!i.mounted_on} onClick={() => del(i.id, i.filename)} title="Borrar">
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            ))
+          )}
+        </Card>
+        <Card>
+          <CardHeader title="Montar en un equipo" />
+          <div className="space-y-3 p-4">
+            <Field label="Equipo">
+              <Select className="w-full" value={dev} onChange={(e) => setDev(e.target.value)}>
+                <option value="">Elige equipo…</option>
+                {devices.data?.map((d) => (
+                  <option key={d.id} value={d.id} disabled={!!d.media || d.status.amt_state !== 'online'}>
+                    {d.name} {d.media ? '(ya tiene medio)' : d.status.amt_state !== 'online' ? '(sin AMT)' : ''}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Imagen" hint=".iso se presenta como CD-ROM; .img como disco extraíble.">
+              <Select className="w-full" value={img} onChange={(e) => setImg(e.target.value)}>
+                <option value="">Elige imagen…</option>
+                {data?.images.map((i) => (
+                  <option key={i.id} value={i.id} disabled={!!i.mounted_on}>
+                    {i.filename}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Conexión del dispositivo">
+              <Select className="w-full" value={start} onChange={(e) => setStart(e.target.value)}>
+                <option value="reboot">En el próximo reinicio (recomendado)</option>
+                <option value="graceful">Cuando el SO lo permita</option>
+                <option value="now">Ahora (en caliente)</option>
+              </Select>
+            </Field>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={boot} onChange={(e) => setBoot(e.target.checked)} />
+              Arrancar desde este medio (configura el arranque y reinicia)
+            </label>
+            <Button variant="primary" disabled={!dev || !img} loading={busy} onClick={mount}>
+              Montar
+            </Button>
+          </div>
+        </Card>
+        <Card className="xl:col-span-2">
+          <CardHeader title="Montajes activos" />
+          {mounted.length === 0 ? <Empty>Ningún equipo tiene medios montados.</Empty> : mounted.map((d) => <MountStatus key={d.id} d={d} m={d.media!} />)}
+        </Card>
+      </div>
+    </div>
+  )
+}

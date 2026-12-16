@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use axum::extract::ws::{Message, WebSocket};
+use axum::extract::ws::{CloseFrame, Message, WebSocket};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
@@ -202,7 +202,10 @@ pub async fn run_bridge(
     let mut client_desktop_size = false;
     let mut qemu_acked = false;
     let mut last_input = Instant::now();
-    let mut probe_sent: Option<Instant> = None;
+    // AMT stalls (and drops the session ~30 s later) when more than one FramebufferUpdateRequest
+    // is outstanding, so keep exactly one in flight and merge the rest.
+    let mut in_flight: Option<(Instant, bool)> = None; // (sent at, incremental)
+    let mut queued: Option<Vec<u8>> = None;
     let mut tick = tokio::time::interval(Duration::from_secs(3));
     let mut rbuf = vec![0u8; 64 * 1024];
     let (mut fb_w, mut fb_h) = (si.width, si.height);
@@ -235,11 +238,6 @@ pub async fn run_bridge(
                     ka.extend_from_slice(&16u32.to_be_bytes());
                     ka.extend_from_slice(b"\0KvmDataChannel\0");
                     up_send!(&ka);
-                }
-                if probe_sent.is_none() {
-                    // Latency probe: a tiny non-incremental update request answered immediately.
-                    probe_sent = Some(Instant::now());
-                    up_send!(&[3, 0, 0, 0, 0, 0, 0, 1, 0, 1]);
                 }
             }
             msg = ws.recv() => {
@@ -294,7 +292,12 @@ pub async fn run_bridge(
                             let (w, h) = (be16(&m[6..]).min(fb_w - x), be16(&m[8..]).min(fb_h - y));
                             let mut r = vec![3u8, m[1]];
                             for v in [x, y, w.max(1), h.max(1)] { r.extend_from_slice(&v.to_be_bytes()); }
-                            up_send!(&r);
+                            if in_flight.is_none() {
+                                in_flight = Some((Instant::now(), m[1] != 0));
+                                up_send!(&r);
+                            } else {
+                                queued = Some(merge_request(queued.take(), r, fb_w, fb_h));
+                            }
                         }
                         4 => {
                             last_input = Instant::now();
@@ -329,7 +332,7 @@ pub async fn run_bridge(
             }
             r = rd.read(&mut rbuf) => {
                 match r {
-                    Ok(0) | Err(_) => break Ok("AMT cerró la sesión KVM".into()),
+                    Ok(0) | Err(_) => break Ok("AMT cerró la sesión KVM. ¿Pantalla negra? Conecta un monitor o emulador HDMI/DP al equipo".into()),
                     Ok(n) => ubuf.extend_from_slice(&rbuf[..n]),
                 }
                 if ubuf.len() > 64 * 1024 * 1024 {
@@ -340,9 +343,11 @@ pub async fn run_bridge(
                     let m: Vec<u8> = ubuf.drain(..len).collect();
                     match kind {
                         ServerMsg::Update => {
-                            if let Some(t) = probe_sent.take() {
+                            // A non-incremental request is answered right away: its round trip is the latency.
+                            if let Some((t, false)) = in_flight {
                                 session.stats.latency_ms.store(t.elapsed().as_millis() as u64, Ordering::Relaxed);
                             }
+                            in_flight = None;
                             let (out, resized) = convert_update(&m, &conv, zrle.as_mut(), client_desktop_size)?;
                             if let Some((w, h)) = resized {
                                 fb_w = w;
@@ -351,6 +356,10 @@ pub async fn run_bridge(
                                 session.stats.height.store(h as u32, Ordering::Relaxed);
                             }
                             ws_send(&mut ws, out, &session).await?;
+                            if let Some(r) = queued.take() {
+                                in_flight = Some((Instant::now(), r[1] != 0));
+                                up_send!(&r);
+                            }
                         }
                         ServerMsg::Bell => ws_send(&mut ws, vec![2], &session).await?,
                         ServerMsg::Ignore => {}
@@ -369,13 +378,45 @@ pub async fn run_bridge(
     finish(&mut ws, result).await
 }
 
+/// Merge a pending FramebufferUpdateRequest with a newer one: a non-incremental request wins and
+/// two different regions widen to the whole framebuffer.
+fn merge_request(old: Option<Vec<u8>>, new: Vec<u8>, fb_w: u16, fb_h: u16) -> Vec<u8> {
+    let Some(old) = old else { return new };
+    if old[2..] == new[2..] {
+        return if old[1] == 0 { old } else { new };
+    }
+    let mut r = vec![3u8, old[1] & new[1], 0, 0, 0, 0];
+    r.extend_from_slice(&fb_w.to_be_bytes());
+    r.extend_from_slice(&fb_h.to_be_bytes());
+    r
+}
+
 fn break_err(m: &str) -> Result<usize, String> {
     Err(m.to_string())
 }
 
 async fn finish(ws: &mut WebSocket, r: Result<String, String>) -> Result<String, String> {
-    let _ = ws.send(Message::Close(None)).await;
+    close_with_reason(ws, &r).await;
     r
+}
+
+/// Close the browser socket telling it why (code 4000 = error), so the UI can show the reason.
+pub async fn close_with_reason(ws: &mut WebSocket, r: &Result<String, String>) {
+    let (code, reason) = match r {
+        Ok(m) => (1000, m.as_str()),
+        Err(e) => (4000, e.as_str()),
+    };
+    // WebSocket close reasons are limited to 123 bytes.
+    let mut end = reason.len().min(120);
+    while !reason.is_char_boundary(end) {
+        end -= 1;
+    }
+    let _ = ws
+        .send(Message::Close(Some(CloseFrame {
+            code,
+            reason: reason[..end].to_string().into(),
+        })))
+        .await;
 }
 
 enum ServerMsg {
@@ -480,4 +521,44 @@ fn convert_update(
     }
     out[2..4].copy_from_slice(&count.to_be_bytes());
     Ok((out, resized))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::merge_request;
+
+    fn req(inc: u8, x: u16, y: u16, w: u16, h: u16) -> Vec<u8> {
+        let mut r = vec![3, inc];
+        for v in [x, y, w, h] {
+            r.extend_from_slice(&v.to_be_bytes());
+        }
+        r
+    }
+
+    #[test]
+    fn merges_update_requests() {
+        assert_eq!(
+            merge_request(None, req(1, 0, 0, 10, 10), 800, 600),
+            req(1, 0, 0, 10, 10)
+        );
+        // Same region: non-incremental wins.
+        assert_eq!(
+            merge_request(
+                Some(req(0, 0, 0, 800, 600)),
+                req(1, 0, 0, 800, 600),
+                800,
+                600
+            ),
+            req(0, 0, 0, 800, 600)
+        );
+        // Different regions widen to the full screen, incremental only if both were.
+        assert_eq!(
+            merge_request(Some(req(1, 0, 0, 1, 1)), req(1, 5, 5, 10, 10), 800, 600),
+            req(1, 0, 0, 800, 600)
+        );
+        assert_eq!(
+            merge_request(Some(req(0, 0, 0, 1, 1)), req(1, 5, 5, 10, 10), 800, 600),
+            req(0, 0, 0, 800, 600)
+        );
+    }
 }

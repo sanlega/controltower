@@ -1,0 +1,101 @@
+import { ArrowLeft, Expand, Eye, EyeOff, Maximize, Minimize, Rocket, RotateCw, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import type RFB from '@novnc/novnc'
+import { PowerMenu } from '@/components/DeviceActions'
+import { Badge, Button, Select } from '@/components/ui'
+import { KeyButtons, KvmConsole, STATE_LABEL } from '@/features/kvm/KvmConsole'
+import type { KvmState } from '@/features/kvm/KvmView'
+import { bootAction, useDevice, useSessions } from '@/hooks/queries'
+import type { KeyboardLayout } from '@/lib/types'
+import { useUi } from '@/stores/ui'
+
+export function KvmPage() {
+  const { id } = useParams()
+  const nav = useNavigate()
+  const dev = useDevice(id)
+  const sessions = useSessions()
+  const { keyboardLayout, setKeyboardLayout } = useUi()
+  const [scale, setScale] = useState(true)
+  const [viewOnly, setViewOnly] = useState(false)
+  const [state, setState] = useState<KvmState>('starting')
+  const [sid, setSid] = useState<string | null>(null)
+  const [fs, setFs] = useState(false)
+  const rfbApi = useRef<{ get: () => RFB | null; reconnect: (t?: boolean) => void } | null>(null)
+  const root = useRef<HTMLDivElement>(null)
+
+  const onState = useCallback((s: KvmState, sessionId: string | null) => {
+    setState(s)
+    setSid(sessionId)
+  }, [])
+  const onRfb = useCallback((r: { get: () => RFB | null; reconnect: (t?: boolean) => void }) => (rfbApi.current = r), [])
+
+  useEffect(() => {
+    const h = () => setFs(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', h)
+    return () => document.removeEventListener('fullscreenchange', h)
+  }, [])
+
+  if (!id) return null
+  const d = dev.data
+  const layout: KeyboardLayout | null = keyboardLayout ?? d?.keyboard_layout ?? null
+  const live = sessions.data?.find((s) => s.id === sid)
+  const toggleFs = () => (document.fullscreenElement ? document.exitFullscreen() : root.current?.requestFullscreen())
+
+  return (
+    <div ref={root} className="flex h-full flex-col bg-black">
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-line bg-panel px-2 py-1.5">
+        <Button size="sm" variant="ghost" onClick={() => nav(`/devices/${id}`)} title="Volver">
+          <ArrowLeft className="h-4 w-4" />
+        </Button>
+        <span className="font-medium">{d?.name ?? '…'}</span>
+        <Badge tone={state === 'connected' ? 'ok' : state === 'error' || state === 'busy' ? 'bad' : 'idle'}>{STATE_LABEL[state]}</Badge>
+        {live && state === 'connected' && (
+          <span className="text-xs text-muted tabular-nums">
+            {live.width}×{live.height} · {live.latency_ms} ms
+          </span>
+        )}
+        <div className="mx-2 h-5 w-px bg-line" />
+        <KeyButtons get={() => rfbApi.current?.get() ?? null} />
+        <div className="ml-auto flex items-center gap-1.5">
+          <Select
+            className="h-7 text-xs"
+            value={layout ?? 'physical'}
+            onChange={(e) => setKeyboardLayout(e.target.value as KeyboardLayout)}
+            title="Distribución de teclado (reconecta)"
+          >
+            <option value="physical">Teclado: físico</option>
+            <option value="es">Teclado: español</option>
+            <option value="us">Teclado: inglés EE. UU.</option>
+          </Select>
+          <Button size="sm" variant="ghost" onClick={() => setViewOnly((v) => !v)} title={viewOnly ? 'Permitir control' : 'Solo ver'}>
+            {viewOnly ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setScale((s) => !s)} title={scale ? 'Tamaño real (100%)' : 'Ajustar a la ventana'}>
+            {scale ? <Maximize className="h-4 w-4" /> : <Expand className="h-4 w-4" />}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={toggleFs} title="Pantalla completa">
+            {fs ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => rfbApi.current?.reconnect(false)} title="Reconectar">
+            <RotateCw className="h-4 w-4" />
+          </Button>
+          {d && (
+            <>
+              <Button size="sm" onClick={() => bootAction(d, 'bios')} title="Configurar arranque a BIOS y reiniciar">
+                <Rocket className="h-3.5 w-3.5" /> BIOS
+              </Button>
+              <PowerMenu device={d} />
+            </>
+          )}
+          <Button size="sm" variant="danger" onClick={() => nav(`/devices/${id}`)} title="Cerrar sesión KVM">
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+      </div>
+      <div className="min-h-0 flex-1">
+        <KvmConsole deviceId={id} layout={layout} scale={scale} viewOnly={viewOnly} onState={onState} onRfb={onRfb} />
+      </div>
+    </div>
+  )
+}
