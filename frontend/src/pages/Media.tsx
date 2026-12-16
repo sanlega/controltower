@@ -3,10 +3,10 @@ import { Disc3, Trash2, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { PageHeader } from '@/components/Layout'
 import { Badge, Button, Card, CardHeader, confirmAction, Empty, Field, Select, toast } from '@/components/ui'
-import { useDevices, useImages } from '@/hooks/queries'
+import { useDevices, useImages, withRebootWarnings } from '@/hooks/queries'
 import { api, errorMessage } from '@/lib/api'
 import type { Device, MediaStatus } from '@/lib/types'
-import { formatBytes, formatDate } from '@/lib/utils'
+import { cn, formatBytes, formatDate } from '@/lib/utils'
 import { DownloadButton, DownloadList } from '@/features/media/Downloads'
 import { canResume, uploadImage, type UploadPhase } from '@/lib/upload'
 import { t } from '@/lib/i18n'
@@ -61,6 +61,8 @@ export function MediaPage() {
   const [img, setImg] = useState('')
   const [start, setStart] = useState('reboot')
   const [boot, setBoot] = useState(true)
+  const [useSol, setUseSol] = useState(true)
+  const [progressEvents, setProgressEvents] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const upload = async (f: File) => {
@@ -89,10 +91,10 @@ export function MediaPage() {
   const mount = async () => {
     const d = devices.data?.find((x) => x.id === dev)
     if (!d) return
-    if (boot && !(await confirmAction({ title: t('Montar y arrancar {name}', { name: d.name }), message: t('Se configurará el arranque desde el medio virtual y el equipo se reiniciará (o encenderá).'), danger: d.status.power_state === 'on', confirmLabel: t('Montar y arrancar') }))) return
+    if (boot && !(await confirmAction({ title: t('Montar y arrancar {name}', { name: d.name }), message: withRebootWarnings(t('Se configurará el arranque desde el medio virtual y el equipo se reiniciará (o encenderá).'), d), danger: d.status.power_state === 'on', confirmLabel: t('Montar y arrancar') }))) return
     setBusy(true)
     try {
-      await api.post(`/devices/${dev}/media/mount`, { image_id: img, start, boot, confirm: boot })
+      await api.post(`/devices/${dev}/media/mount`, { image_id: img, start, boot, confirm: boot, use_sol: boot && useSol && solOk, progress_events: boot && progressEvents })
       toast.ok(t('Imagen montada'))
       qc.invalidateQueries()
     } catch (e) {
@@ -103,6 +105,7 @@ export function MediaPage() {
   }
 
   const mounted = devices.data?.filter((d) => d.media) ?? []
+  const solOk = devices.data?.find((x) => x.id === dev)?.capabilities?.boot?.sol ?? true
   const data = images.data
 
   return (
@@ -193,6 +196,18 @@ export function MediaPage() {
               <input type="checkbox" checked={boot} onChange={(e) => setBoot(e.target.checked)} />
               {t('Arrancar desde este medio (configura el arranque y reinicia)')}
             </label>
+            {boot && (
+              <div className="space-y-1.5 pl-6 text-sm">
+                <label className={cn('flex items-center gap-2', !solOk && 'opacity-40')}>
+                  <input type="checkbox" disabled={!solOk} checked={useSol && solOk} onChange={(e) => setUseSol(e.target.checked)} />
+                  {t('Mostrar el arranque en la consola SOL (UseSOL)')}
+                </label>
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={progressEvents} onChange={(e) => setProgressEvents(e.target.checked)} />
+                  {t('Registrar el progreso del BIOS en los eventos de AMT (ForcedProgressEvents)')}
+                </label>
+              </div>
+            )}
             <Button variant="primary" disabled={!dev || !img} loading={busy} onClick={mount}>
               {t('Montar')}
             </Button>

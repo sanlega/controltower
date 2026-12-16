@@ -478,4 +478,15 @@ export const en: Record<string, string> = {
   V: "F",
   S: "S",
   D: "S",
+  "Redirige el texto del BIOS y del arranque a la consola SOL (UseSOL)":
+    "Redirects BIOS and boot text to the SOL console (UseSOL)",
+  "Mostrar en consola SOL": "Show on SOL console",
+  "Hay una imagen montada ({name}): el equipo puede volver a arrancar desde ella.":
+    "An image is mounted ({name}): the machine may boot from it again.",
+  "Hay una sesión SOL abierta ({users}): verá el reinicio y puede cortarse.":
+    "A SOL session is open ({users}): it will see the reboot and may be cut off.",
+  "Mostrar el arranque en la consola SOL (UseSOL)":
+    "Show the boot on the SOL console (UseSOL)",
+  "Registrar el progreso del BIOS en los eventos de AMT (ForcedProgressEvents)":
+    "Log BIOS progress to AMT events (ForcedProgressEvents)",
 };

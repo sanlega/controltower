@@ -528,6 +528,9 @@ pub struct MountReq {
     boot: bool,
     #[serde(default)]
     confirm: bool,
+    /// UseSOL / ForcedProgressEvents for the virtual-media boot.
+    #[serde(flatten)]
+    boot_opts: crate::amt::boot::BootOptions,
 }
 fn default_start() -> StartMode {
     StartMode::Reboot
@@ -687,7 +690,16 @@ pub async fn mount(
         } else {
             BootTarget::VirtualFloppy
         };
-        boot = crate::devices::ops::boot_action(&st, &id, target, true, &u.username, &corr).await?;
+        boot = crate::devices::ops::boot_action(
+            &st,
+            &id,
+            target,
+            r.boot_opts,
+            true,
+            &u.username,
+            &corr,
+        )
+        .await?;
     }
     Ok(Json(
         json!({ "mount_id": mount_id, "status": st.media.mount_status(&id), "boot": boot }),

@@ -4,7 +4,7 @@ import { Button, toast } from '@/components/ui'
 import { api, errorMessage } from '@/lib/api'
 import { bootAction, powerAction } from '@/hooks/queries'
 import type { BootTarget, Device, PowerAction } from '@/lib/types'
-import { ACTION_LABEL, BOOT_LABEL } from '@/lib/utils'
+import { ACTION_LABEL, BOOT_LABEL, cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 
 function Menu({ label, icon, children, size = 'sm' }: { label: string; icon: React.ReactNode; children: (close: () => void) => React.ReactNode; size?: 'sm' | 'md' }) {
@@ -100,22 +100,30 @@ export function BootMenu({ device, size }: { device: Device; size?: 'sm' | 'md' 
     optical: b?.optical ?? true,
   }
   const online = device.status.amt_state === 'online'
+  const [sol, setSol] = useState(false)
   return (
     <Menu label={t('Arranque')} icon={<Rocket className="h-3.5 w-3.5" />} size={size}>
-      {(close) =>
-        (['bios', 'pxe', 'hard_drive', 'optical', 'normal'] as BootTarget[]).map((target) => (
-          <Item
-            key={target}
-            disabled={!online || !ok[target]}
-            onClick={() => {
-              close()
-              bootAction(device, target)
-            }}
-          >
-            {BOOT_LABEL[target]}
-          </Item>
-        ))
-      }
+      {(close) => (
+        <>
+          {(['bios', 'pxe', 'hard_drive', 'optical', 'normal'] as BootTarget[]).map((target) => (
+            <Item
+              key={target}
+              disabled={!online || !ok[target]}
+              onClick={() => {
+                close()
+                bootAction(device, target, sol && target !== 'normal')
+              }}
+            >
+              {BOOT_LABEL[target]}
+            </Item>
+          ))}
+          <div className="my-1 border-t border-line" />
+          <label className={cn('flex items-center gap-2 px-3 py-1.5 text-sm', !b?.sol && 'opacity-40')} title={t('Redirige el texto del BIOS y del arranque a la consola SOL (UseSOL)')}>
+            <input type="checkbox" disabled={!b?.sol} checked={sol} onChange={(e) => setSol(e.target.checked)} />
+            {t('Mostrar en consola SOL')}
+          </label>
+        </>
+      )}
     </Menu>
   )
 }

@@ -16,6 +16,9 @@ Notas de implementación verificadas contra un HP EliteDesk 800 G3 (AMT 11.8.50,
 ## Arranque
 
 1. `Put AMT_BootSettingData` (sin campos de solo lectura): `BIOSSetup`, `UseIDER`, `IDERBootDevice` (1 CD, 0 disquete)…
+   - `UseSOL` (opción `use_sol` en `POST /devices/{id}/boot` y en el montaje con arranque): redirige el texto del BIOS/arranque a la consola SOL. Por defecto `true` al arrancar desde medio virtual si el equipo tiene SOL; `false` en el resto. Pedirlo sin SOL disponible devuelve error.
+   - `ForcedProgressEvents` (opción `progress_events`, por defecto `false`): el BIOS registra su progreso en el registro de eventos de AMT.
+   - Ambos se releen tras el `Put`; si AMT no los guardó, la operación falla. Validado en AMT 11.8 (HP EliteDesk 800 G3).
 2. `CIM_BootConfigSetting.ChangeBootOrder` con la fuente (`Intel(r) AMT: Force PXE Boot`, `…Hard-drive…`, `…CD/DVD…`) o vacía.
 3. `CIM_BootService.SetBootConfigRole` (Role 1; para «normal» 32768, su error se ignora).
 4. Verificación leyendo de nuevo, y reset/encendido.

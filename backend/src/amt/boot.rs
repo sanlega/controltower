@@ -60,6 +60,30 @@ pub async fn capabilities(c: &WsmanClient) -> Result<BootCaps, AmtError> {
     })
 }
 
+/// Extra next-boot flags.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+pub struct BootOptions {
+    /// Redirect BIOS/boot text to the SOL console. None = on for virtual media when SOL is available.
+    #[serde(default)]
+    pub use_sol: Option<bool>,
+    /// ForcedProgressEvents: BIOS reports boot progress to AMT's event log.
+    #[serde(default)]
+    pub progress_events: bool,
+}
+
+impl BootOptions {
+    pub fn resolve_use_sol(&self, target: BootTarget, caps: &BootCaps) -> Result<bool, AmtError> {
+        let vm = matches!(target, BootTarget::VirtualMedia | BootTarget::VirtualFloppy);
+        match self.use_sol {
+            Some(true) if !caps.sol => {
+                Err(AmtError::Unsupported("consola SOL en el arranque".into()))
+            }
+            Some(v) => Ok(v && target != BootTarget::Normal),
+            None => Ok(vm && caps.sol),
+        }
+    }
+}
+
 const BOOT_SETTING_SEL: &[(&str, &str)] = &[("InstanceID", "Intel(r) AMT:BootSettingData 0")];
 const BOOT_CONFIG_SEL: &[(&str, &str)] = &[("InstanceID", "Intel(r) AMT: Boot Configuration 0")];
 /// Read-only fields on newer firmware; including them in a Put makes AMT reject it.
@@ -85,6 +109,7 @@ pub struct BootSettings {
     pub use_ider: bool,
     pub ider_boot_device: u32,
     pub use_sol: bool,
+    pub progress_events: bool,
 }
 
 pub async fn current(c: &WsmanClient) -> Result<BootSettings, AmtError> {
@@ -95,18 +120,22 @@ pub async fn current(c: &WsmanClient) -> Result<BootSettings, AmtError> {
         use_ider: r.bool_of("UseIDER").unwrap_or(false),
         ider_boot_device: r.u32_of("IDERBootDevice").unwrap_or(0),
         use_sol: r.bool_of("UseSOL").unwrap_or(false),
+        progress_events: r.bool_of("ForcedProgressEvents").unwrap_or(false),
     })
 }
 
-/// Configure the next boot. Does not change power state.
+/// Configure the next boot. Does not change power state. Returns whether UseSOL was set.
 pub async fn configure(
     c: &WsmanClient,
     target: BootTarget,
     caps: &BootCaps,
-) -> Result<(), AmtError> {
+    opts: BootOptions,
+) -> Result<bool, AmtError> {
     if !caps.supports(target) {
         return Err(AmtError::Unsupported(format!("arranque {target:?}")));
     }
+    let use_sol = opts.resolve_use_sol(target, caps)?;
+    let progress = opts.progress_events && target != BootTarget::Normal;
     // 1. Read + rewrite AMT_BootSettingData with only the flags this target needs (no mixing).
     let mut s = c.get("AMT_BootSettingData", BOOT_SETTING_SEL).await?;
     for f in READ_ONLY {
@@ -119,7 +148,7 @@ pub async fn configure(
         ("BootMediaIndex", "0".into()),
         ("ConfigurationDataReset", "false".into()),
         ("FirmwareVerbosity", "0".into()),
-        ("ForcedProgressEvents", "false".into()),
+        ("ForcedProgressEvents", progress.to_string()),
         (
             "IDERBootDevice",
             if target == BootTarget::VirtualMedia {
@@ -136,7 +165,7 @@ pub async fn configure(
         ("ReflashBIOS", "false".into()),
         ("SecureErase", "false".into()),
         ("UseIDER", vm.to_string()),
-        ("UseSOL", "false".into()),
+        ("UseSOL", use_sol.to_string()),
         ("UseSafeMode", "false".into()),
         ("UserPasswordBypass", "false".into()),
     ];
@@ -207,10 +236,47 @@ pub async fn configure(
         BootTarget::VirtualMedia | BootTarget::VirtualFloppy => now.use_ider && !now.bios_setup,
         _ => !now.bios_setup && !now.use_ider,
     };
-    if !ok {
+    if !ok || now.use_sol != use_sol || now.progress_events != progress {
         return Err(AmtError::Protocol(format!(
             "AMT aceptó la configuración {target:?} pero no quedó aplicada"
         )));
     }
-    Ok(())
+    Ok(use_sol)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn use_sol_defaults_and_validation() {
+        let sol = BootCaps {
+            ider: true,
+            sol: true,
+            ..Default::default()
+        };
+        let no_sol = BootCaps {
+            ider: true,
+            ..Default::default()
+        };
+        let d = BootOptions::default();
+        assert!(d.resolve_use_sol(BootTarget::VirtualMedia, &sol).unwrap());
+        assert!(
+            !d.resolve_use_sol(BootTarget::VirtualMedia, &no_sol)
+                .unwrap()
+        );
+        assert!(!d.resolve_use_sol(BootTarget::Pxe, &sol).unwrap());
+        let on = BootOptions {
+            use_sol: Some(true),
+            ..d
+        };
+        assert!(on.resolve_use_sol(BootTarget::Bios, &sol).unwrap());
+        assert!(!on.resolve_use_sol(BootTarget::Normal, &sol).unwrap());
+        assert!(on.resolve_use_sol(BootTarget::Bios, &no_sol).is_err());
+        let off = BootOptions {
+            use_sol: Some(false),
+            ..d
+        };
+        assert!(!off.resolve_use_sol(BootTarget::VirtualMedia, &sol).unwrap());
+    }
 }

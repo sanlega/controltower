@@ -358,6 +358,7 @@ pub async fn boot_action(
     st: &AppState,
     id: &str,
     target: BootTarget,
+    opts: boot::BootOptions,
     apply_power: bool,
     user: &str,
     corr: &str,
@@ -374,11 +375,11 @@ pub async fn boot_action(
             .as_str()
             .unwrap_or("?")
     );
-    let res: Result<(PowerState, Option<PowerAction>), AmtError> = async {
+    let res: Result<(PowerState, Option<PowerAction>, bool), AmtError> = async {
         let caps = boot::capabilities(&c).await?;
-        boot::configure(&c, target, &caps).await?;
+        let sol = boot::configure(&c, target, &caps, opts).await?;
         if !apply_power || target == BootTarget::Normal {
-            return Ok((PowerState::Unknown, None));
+            return Ok((PowerState::Unknown, None, sol));
         }
         let p = power::query(&c).await?;
         let action = if p.state == PowerState::On {
@@ -394,7 +395,7 @@ pub async fn boot_action(
             AmtError::Unsupported("no hay acción de encendido/reinicio disponible".into())
         })?;
         power::request(&c, action).await?;
-        Ok((p.state, Some(action)))
+        Ok((p.state, Some(action), sol))
     }
     .await;
     let dev = Some((id, row.name.as_str()));
@@ -413,7 +414,7 @@ pub async fn boot_action(
             .await;
             Err(e.into())
         }
-        Ok((before, action)) => {
+        Ok((before, action, use_sol)) => {
             audit::record(
                 &st.db,
                 Some(user),
@@ -422,7 +423,7 @@ pub async fn boot_action(
                 "accepted",
                 None,
                 corr,
-                Some(json!({ "power_action": action })),
+                Some(json!({ "power_action": action, "use_sol": use_sol, "progress_events": opts.progress_events })),
             )
             .await;
             if let Some(action) = action {
@@ -439,7 +440,7 @@ pub async fn boot_action(
                 });
             }
             Ok(
-                json!({ "accepted": true, "target": target, "power_action": action, "correlation_id": corr,
+                json!({ "accepted": true, "target": target, "power_action": action, "use_sol": use_sol, "correlation_id": corr,
                        "note": "Override configurado y verificado en AMT; que el equipo arranque en el destino se comprueba en la consola KVM" }),
             )
         }
@@ -592,6 +593,8 @@ pub struct BootReq {
     pub apply_power: bool,
     #[serde(default)]
     pub confirm: bool,
+    #[serde(flatten)]
+    pub opts: boot::BootOptions,
 }
 fn yes() -> bool {
     true
@@ -613,6 +616,7 @@ pub async fn post_boot(
             &st,
             &id,
             r.target,
+            r.opts,
             r.apply_power,
             &u.username,
             &uuid::Uuid::new_v4().to_string(),

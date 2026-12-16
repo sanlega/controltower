@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { createElement, useEffect, type ReactNode } from 'react'
 import { confirmAction, toast } from '@/components/ui'
 import { api, errorMessage, wsUrl } from '@/lib/api'
 import type { BootTarget, Device, Group, MediaImage, Overview, PowerAction, RemoteSessionInfo } from '@/lib/types'
@@ -58,15 +58,39 @@ export function useLiveEvents(enabled: boolean) {
   }, [enabled, qc])
 }
 
+type Live = Partial<Pick<Device, 'media' | 'sessions'>>
+
+/** What a reboot would disturb: an active virtual-media mount or open SOL consoles. */
+export function rebootWarnings(dev: Live): string[] {
+  const w: string[] = []
+  if (dev.media && !['failed', 'stopped'].includes(dev.media.state))
+    w.push(t('Hay una imagen montada ({name}): el equipo puede volver a arrancar desde ella.', { name: dev.media.image_name }))
+  const sol = dev.sessions?.filter((s) => s.kind === 'sol') ?? []
+  if (sol.length)
+    w.push(t('Hay una sesión SOL abierta ({users}): verá el reinicio y puede cortarse.', { users: [...new Set(sol.map((s) => s.username))].join(', ') }))
+  return w
+}
+
+export function withRebootWarnings(message: string, dev: Live): ReactNode {
+  const w = rebootWarnings(dev)
+  if (!w.length) return message
+  return createElement(
+    'div',
+    { className: 'space-y-2' },
+    createElement('p', null, message),
+    ...w.map((x) => createElement('p', { key: x, className: 'rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-amber-300' }, `⚠ ${x}`)),
+  )
+}
+
 const DESTRUCTIVE: PowerAction[] = ['off', 'reset', 'power_cycle', 'graceful_off', 'graceful_reset']
 
 /** Power action with confirmation for destructive ones. Returns true if sent. */
-export async function powerAction(dev: Pick<Device, 'id' | 'name'>, action: PowerAction): Promise<boolean> {
+export async function powerAction(dev: Pick<Device, 'id' | 'name'> & Live, action: PowerAction): Promise<boolean> {
   const destructive = DESTRUCTIVE.includes(action)
   if (destructive) {
     const ok = await confirmAction({
       title: `${ACTION_LABEL[action]}: ${dev.name}`,
-      message: t('El sistema operativo puede perder datos no guardados. ¿Continuar?'),
+      message: withRebootWarnings(t('El sistema operativo puede perder datos no guardados. ¿Continuar?'), dev),
       confirmLabel: ACTION_LABEL[action],
       danger: true,
     })
@@ -82,19 +106,22 @@ export async function powerAction(dev: Pick<Device, 'id' | 'name'>, action: Powe
   }
 }
 
-export async function bootAction(dev: Pick<Device, 'id' | 'name' | 'status'>, target: BootTarget): Promise<boolean> {
+export async function bootAction(dev: Pick<Device, 'id' | 'name' | 'status'> & Live, target: BootTarget, useSol = false): Promise<boolean> {
   const on = dev.status.power_state === 'on'
   const ok = await confirmAction({
     title: t('Arrancar en {target}', { target: BOOT_LABEL[target] }),
-    message: on
-      ? t('{name} está encendido: se configurará el siguiente arranque y se reiniciará ahora.', { name: dev.name })
-      : t('{name} se encenderá con el arranque configurado.', { name: dev.name }),
+    message: withRebootWarnings(
+      on
+        ? t('{name} está encendido: se configurará el siguiente arranque y se reiniciará ahora.', { name: dev.name })
+        : t('{name} se encenderá con el arranque configurado.', { name: dev.name }),
+      dev,
+    ),
     confirmLabel: on ? t('Configurar y reiniciar') : t('Configurar y encender'),
     danger: on,
   })
   if (!ok) return false
   try {
-    await api.post(`/devices/${dev.id}/boot`, { target, apply_power: true, confirm: true })
+    await api.post(`/devices/${dev.id}/boot`, { target, apply_power: true, confirm: true, use_sol: useSol })
     toast.ok(t('Arranque «{target}» enviado a {name}', { target: BOOT_LABEL[target], name: dev.name }))
     return true
   } catch (e) {

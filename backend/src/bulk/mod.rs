@@ -167,7 +167,7 @@ pub async fn run(
                 // Correlation id = bulk operation id, so audit links global and per-device results.
                 let r = match op {
                     Op::Power(a) => ops::power_action(&st, &did, a, &user, &op_id).await.map(|_| "orden aceptada".to_string()),
-                    Op::Boot(t) => ops::boot_action(&st, &did, t, true, &user, &op_id).await.map(|_| "arranque configurado".to_string()),
+                    Op::Boot(t) => ops::boot_action(&st, &did, t, Default::default(), true, &user, &op_id).await.map(|_| "arranque configurado".to_string()),
                     Op::Status => ops::refresh_status(&st, &did).await.map(|v| format!("AMT {}", v["amt_state"].as_str().unwrap_or("?"))),
                     Op::Inventory => ops::refresh_inventory(&st, &did).await.map(|_| "inventario actualizado".to_string()),
                     Op::Wol => crate::devices::wol::wake(&st, &did, &user).await.map(|v| format!("Wake-on-LAN enviado a {}", v["mac"].as_str().unwrap_or("?"))),

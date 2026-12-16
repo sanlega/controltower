@@ -4,9 +4,9 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PageHeader } from '@/components/Layout'
 import { Badge, Button, Card, CardHeader, confirmAction, Empty, Select, toast } from '@/components/ui'
-import { useDevices, useGroups } from '@/hooks/queries'
+import { rebootWarnings, useDevices, useGroups } from '@/hooks/queries'
 import { api, errorMessage } from '@/lib/api'
-import type { BootTarget, BulkOperation, PowerAction } from '@/lib/types'
+import type { BootTarget, BulkOperation, Device, PowerAction } from '@/lib/types'
 import { ACTION_LABEL, BOOT_LABEL, formatDate } from '@/lib/utils'
 import { useUi } from '@/stores/ui'
 import { t } from '@/lib/i18n'
@@ -19,9 +19,22 @@ type Target = { device_ids?: string[]; group_id?: string }
 async function runBulk(target: Target, count: number, kind: 'power' | 'boot' | 'status' | 'wol', value?: string) {
   const what = kind === 'power' ? ACTION_LABEL[value!] : kind === 'boot' ? t('Arranque: {target}', { target: BOOT_LABEL[value!] }) : kind === 'wol' ? t('Wake-on-LAN') : t('Refrescar estado')
   if (kind !== 'status' && kind !== 'wol' && !(kind === 'power' && value === 'on')) {
+    // Fresh list so the warning reflects mounts/SOL sessions right now.
+    const all = await api.get<Device[]>('/devices').catch(() => [] as Device[])
+    const hit = all.filter((d) => target.device_ids?.includes(d.id) || d.groups.some((g) => g.id === target.group_id))
+    const warn = hit.flatMap((d) => rebootWarnings(d).map((w) => `${d.name}: ${w}`))
     const ok = await confirmAction({
       title: t('{what} en {count} equipo(s)', { what, count }),
-      message: t('Se ejecutará en paralelo (con límite de concurrencia). Los equipos encendidos pueden perder datos no guardados.'),
+      message: (
+        <div className="space-y-2">
+          <p>{t('Se ejecutará en paralelo (con límite de concurrencia). Los equipos encendidos pueden perder datos no guardados.')}</p>
+          {warn.map((w) => (
+            <p key={w} className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-amber-300">
+              ⚠ {w}
+            </p>
+          ))}
+        </div>
+      ),
       confirmLabel: t('Ejecutar'),
       danger: true,
     })
