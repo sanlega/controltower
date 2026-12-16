@@ -41,6 +41,10 @@ pub fn routes() -> Router<AppState> {
         .route("/devices/{id}/capabilities", get(ops::get_capabilities))
         .route("/devices/{id}/inventory", get(ops::get_inventory))
         .route("/devices/{id}/events", get(ops::get_events))
+        .route(
+            "/devices/{id}/history",
+            get(crate::monitoring::history::get_history),
+        )
         .route("/devices/{id}/power", post(ops::post_power))
         .route("/devices/{id}/boot", post(ops::post_boot))
         .route("/devices/{id}/wol", post(devices::wol::post_wol))

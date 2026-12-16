@@ -467,6 +467,45 @@ async fn wake_on_lan_uses_device_mac_and_allowed_network() {
 }
 
 #[tokio::test]
+async fn status_history_shape_and_validation() {
+    let s = start().await;
+    let c = Client::login(&s.base).await;
+    let (_, d) = c
+        .send(
+            reqwest::Method::POST,
+            "/devices",
+            Some(json!({"name": "pc-h", "host": "10.250.0.30", "username": "admin", "password": AMT_PW})),
+            true,
+        )
+        .await;
+    let id = d["id"].as_str().unwrap().to_string();
+    let (st, h) = c
+        .send(
+            reqwest::Method::GET,
+            &format!("/devices/{id}/history?hours=24"),
+            None,
+            false,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{h}");
+    assert!(h["buckets"].is_array() && h["changes"].is_array());
+    assert_eq!(h["bucket_secs"], 720);
+    let (st, _) = c
+        .send(
+            reqwest::Method::GET,
+            &format!("/devices/{id}/history?hours=0"),
+            None,
+            false,
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, _) = c
+        .send(reqwest::Method::GET, "/devices/nope/history", None, false)
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn invalid_config_fails_with_clear_error() {
     let dir = temp_dir();
     let out = base_cmd(&dir, free_port())

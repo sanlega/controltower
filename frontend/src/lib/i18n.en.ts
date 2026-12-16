@@ -393,4 +393,16 @@ export const en: Record<string, string> = {
   "MAC para Wake-on-LAN": "Wake-on-LAN MAC",
   "Vacío = usar la del inventario de AMT.":
     "Empty = use the one from the AMT inventory.",
+  "Disponible / encendido": "Available / on",
+  Intermitente: "Intermittent",
+  "Sin respuesta": "No response",
+  "Apagado o desconocido": "Off or unknown",
+  "Latencia de AMT (ms)": "AMT latency (ms)",
+  "{ms} ms · AMT {pct}%": "{ms} ms · AMT {pct}%",
+  Historial: "History",
+  "AMT disponible": "AMT available",
+  "Latencia media": "Average latency",
+  "Aún no hay muestras: se guarda una por cada sondeo.":
+    "No samples yet: one is stored on every poll.",
+  "Cambios de estado": "State changes",
 };

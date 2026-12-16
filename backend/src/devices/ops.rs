@@ -69,6 +69,20 @@ async fn store_status(
     .bind(ok)
     .execute(&st.db)
     .await;
+    if r.is_ok() {
+        let at = time::OffsetDateTime::now_utc().unix_timestamp();
+        if let Err(e) = sqlx::query("INSERT INTO device_status_history (device_id, at, amt_state, power_state, latency_ms) VALUES (?, ?, ?, ?, ?)")
+            .bind(id)
+            .bind(at)
+            .bind(amt_state)
+            .bind(power_state)
+            .bind(latency)
+            .execute(&st.db)
+            .await
+        {
+            tracing::warn!(error = %e, "no se pudo guardar el historial de estado");
+        }
+    }
     match r {
         Ok(_) => {
             let row = sqlx::query_as::<_, super::StatusRow>(

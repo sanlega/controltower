@@ -1,5 +1,7 @@
 //! Periodic status polling with a global concurrency limit and per-device backoff.
 
+pub mod history;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -14,9 +16,14 @@ pub fn spawn(st: AppState) {
         // device id -> (consecutive failures, next poll time)
         let mut backoff: HashMap<String, (u32, Instant)> = HashMap::new();
         let mut tick = tokio::time::interval(st.cfg.poll_interval);
+        let mut last_prune: Option<Instant> = None;
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tick.tick().await;
+            if last_prune.is_none_or(|t| t.elapsed() >= Duration::from_secs(3600)) {
+                history::prune(&st).await;
+                last_prune = Some(Instant::now());
+            }
             let ids: Vec<String> = match sqlx::query_scalar("SELECT id FROM devices")
                 .fetch_all(&st.db)
                 .await

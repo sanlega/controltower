@@ -12,6 +12,7 @@ import { api, errorMessage } from '@/lib/api'
 import type { AmtEvent, Device, Inventory } from '@/lib/types'
 import { AMT_STATE_LABEL, formatDate, POWER_LABEL, timeAgo } from '@/lib/utils'
 import { InventoryDetails } from './Inventory'
+import { HistoryCard } from '@/features/history/HistoryCard'
 import { t } from '@/lib/i18n'
 
 function Row({ k, v }: { k: string; v: React.ReactNode }) {
@@ -105,9 +106,12 @@ export function DeviceDetailPage() {
         <CapabilitiesCard d={d} />
         <SessionsCard d={d} />
         <div className="xl:col-span-2">
-          <InventoryCard id={d.id} />
+          <HistoryCard id={d.id} />
         </div>
         <EventsCard id={d.id} online={online} />
+        <div className="xl:col-span-3">
+          <InventoryCard id={d.id} />
+        </div>
       </div>
       {editing && <DeviceForm open device={d} onClose={() => setEditing(false)} />}
     </div>
