@@ -1,0 +1,370 @@
+//! Local admin authentication: Argon2id passwords, cookie sessions, CSRF, login rate limiting.
+
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use axum::extract::{ConnectInfo, FromRequestParts, State};
+use axum::http::request::Parts;
+use axum::http::{Method, StatusCode};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
+use serde::Deserialize;
+use serde_json::json;
+
+use crate::app::AppState;
+use crate::audit;
+use crate::db::{now, ts_in};
+use crate::error::{ApiError, ApiResult};
+use crate::security::{ct_eq, hash_password, random_token, sha256_hex, verify_password};
+
+pub const COOKIE: &str = "amt_session";
+const CSRF_HEADER: &str = "x-csrf-token";
+
+#[derive(Debug, Clone)]
+pub struct AuthUser {
+    pub id: String,
+    pub username: String,
+    pub session_id: String,
+    pub csrf: String,
+}
+
+/// Validates the session cookie; for state-changing methods also the CSRF header.
+impl FromRequestParts<AppState> for AuthUser {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, st: &AppState) -> Result<Self, Self::Rejection> {
+        let jar = CookieJar::from_headers(&parts.headers);
+        let token = jar
+            .get(COOKIE)
+            .map(|c| c.value().to_string())
+            .ok_or_else(ApiError::unauthorized)?;
+        let sid = sha256_hex(&token);
+        let row: Option<(String, String, String, String)> = sqlx::query_as(
+            "SELECT u.id, u.username, s.csrf_token, s.last_seen_at FROM sessions s JOIN users u ON u.id = s.user_id
+             WHERE s.id = ? AND s.revoked = 0 AND s.expires_at > ?",
+        )
+        .bind(&sid)
+        .bind(now())
+        .fetch_optional(&st.db)
+        .await?;
+        let (id, username, csrf, _) = row.ok_or_else(ApiError::unauthorized)?;
+
+        let safe = matches!(parts.method, Method::GET | Method::HEAD | Method::OPTIONS);
+        if !safe {
+            let sent = parts
+                .headers
+                .get(CSRF_HEADER)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("");
+            if !ct_eq(sent, &csrf) {
+                return Err(ApiError::forbidden("token CSRF inválido"));
+            }
+        }
+        // WebSocket upgrades are GETs: require same-origin to block cross-site WebSocket hijacking.
+        if parts.headers.contains_key(axum::http::header::UPGRADE) && !same_origin(parts) {
+            return Err(ApiError::forbidden("origen no permitido"));
+        }
+        sqlx::query("UPDATE sessions SET last_seen_at = ? WHERE id = ?")
+            .bind(now())
+            .bind(&sid)
+            .execute(&st.db)
+            .await?;
+        Ok(AuthUser {
+            id,
+            username,
+            session_id: sid,
+            csrf,
+        })
+    }
+}
+
+fn same_origin(parts: &Parts) -> bool {
+    let origin = parts
+        .headers
+        .get(axum::http::header::ORIGIN)
+        .and_then(|v| v.to_str().ok());
+    let host = parts
+        .headers
+        .get(axum::http::header::HOST)
+        .and_then(|v| v.to_str().ok());
+    match (origin, host) {
+        (Some(o), Some(h)) => o.split("://").nth(1) == Some(h),
+        // Non-browser clients send no Origin; the cookie + ephemeral token still apply.
+        (None, _) => true,
+        _ => false,
+    }
+}
+
+/// Fixed-window limiter for failed logins, keyed by IP and by username.
+pub struct RateLimiter {
+    map: Mutex<HashMap<String, (u32, Instant)>>,
+    max: u32,
+    window: Duration,
+}
+
+impl RateLimiter {
+    pub fn new(max: u32, window: Duration) -> Self {
+        RateLimiter {
+            map: Mutex::new(HashMap::new()),
+            max,
+            window,
+        }
+    }
+    pub fn blocked(&self, key: &str) -> bool {
+        let m = self.map.lock().unwrap();
+        m.get(key)
+            .is_some_and(|(n, t)| *n >= self.max && t.elapsed() < self.window)
+    }
+    pub fn fail(&self, key: &str) {
+        let mut m = self.map.lock().unwrap();
+        let e = m.entry(key.to_string()).or_insert((0, Instant::now()));
+        if e.1.elapsed() >= self.window {
+            *e = (0, Instant::now());
+        }
+        e.0 += 1;
+        if m.len() > 10_000 {
+            let w = self.window;
+            m.retain(|_, (_, t)| t.elapsed() < w);
+        }
+    }
+    pub fn reset(&self, key: &str) {
+        self.map.lock().unwrap().remove(key);
+    }
+}
+
+/// Create the admin from ADMIN_USERNAME/ADMIN_PASSWORD on first run only (idempotent).
+pub async fn bootstrap_admin(st: &AppState) -> Result<(), String> {
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
+        .fetch_one(&st.db)
+        .await
+        .map_err(|e| e.to_string())?;
+    if count > 0 {
+        return Ok(());
+    }
+    let pw = st
+        .cfg
+        .admin_password
+        .as_deref()
+        .ok_or("no hay usuarios: define ADMIN_PASSWORD (mín. 10 caracteres) para crear el administrador inicial")?;
+    let hash = hash_password(pw)?;
+    let ts = now();
+    sqlx::query("INSERT INTO users (id, username, password_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
+        .bind(uuid::Uuid::new_v4().to_string())
+        .bind(&st.cfg.admin_username)
+        .bind(hash)
+        .bind(&ts)
+        .bind(&ts)
+        .execute(&st.db)
+        .await
+        .map_err(|e| e.to_string())?;
+    tracing::info!(username = %st.cfg.admin_username, "administrador inicial creado");
+    Ok(())
+}
+
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/login", post(login))
+        .route("/logout", post(logout))
+        .route("/me", get(me))
+        .route("/change-password", post(change_password))
+}
+
+#[derive(Deserialize)]
+struct LoginReq {
+    username: String,
+    password: String,
+}
+
+async fn login(
+    State(st): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    jar: CookieJar,
+    Json(req): Json<LoginReq>,
+) -> ApiResult<(CookieJar, Json<serde_json::Value>)> {
+    let ip = peer.ip().to_string();
+    let ukey = format!("u:{}", req.username.to_lowercase());
+    if st.login_limiter.blocked(&ip) || st.login_limiter.blocked(&ukey) {
+        return Err(ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "rate_limited",
+            "demasiados intentos; espera 15 minutos",
+        ));
+    }
+    let row: Option<(String, String, String)> =
+        sqlx::query_as("SELECT id, username, password_hash FROM users WHERE username = ?")
+            .bind(&req.username)
+            .fetch_optional(&st.db)
+            .await?;
+    // Verify even for unknown users to keep timing similar.
+    let (ok, user) = match row {
+        Some((id, username, hash)) => {
+            let pw = req.password.clone();
+            let ok = tokio::task::spawn_blocking(move || verify_password(&pw, &hash))
+                .await
+                .unwrap_or(false);
+            (ok, Some((id, username)))
+        }
+        None => {
+            let pw = req.password.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                verify_password(
+                    &pw,
+                    "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHQ$aGFzaGhhc2hoYXNoaGFzaA",
+                )
+            })
+            .await;
+            (false, None)
+        }
+    };
+    let corr = uuid::Uuid::new_v4().to_string();
+    let Some((uid, username)) = user.filter(|_| ok) else {
+        st.login_limiter.fail(&ip);
+        st.login_limiter.fail(&ukey);
+        audit::record(
+            &st.db,
+            Some(&req.username),
+            None,
+            "auth.login",
+            "failure",
+            Some("invalid_credentials"),
+            &corr,
+            None,
+        )
+        .await;
+        return Err(ApiError::new(
+            StatusCode::UNAUTHORIZED,
+            "invalid_credentials",
+            "usuario o contraseña incorrectos",
+        ));
+    };
+    st.login_limiter.reset(&ip);
+    st.login_limiter.reset(&ukey);
+
+    let token = random_token();
+    let csrf = random_token();
+    let ts = now();
+    sqlx::query("INSERT INTO sessions (id, user_id, csrf_token, created_at, expires_at, last_seen_at, ip) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .bind(sha256_hex(&token))
+        .bind(&uid)
+        .bind(&csrf)
+        .bind(&ts)
+        .bind(ts_in(st.cfg.session_ttl))
+        .bind(&ts)
+        .bind(&ip)
+        .execute(&st.db)
+        .await?;
+    audit::record(
+        &st.db,
+        Some(&username),
+        None,
+        "auth.login",
+        "success",
+        None,
+        &corr,
+        None,
+    )
+    .await;
+
+    let cookie = Cookie::build((COOKIE, token))
+        .http_only(true)
+        .secure(st.cfg.secure_cookies)
+        .same_site(SameSite::Strict)
+        .path("/")
+        .max_age(time::Duration::seconds(st.cfg.session_ttl.as_secs() as i64))
+        .build();
+    Ok((
+        jar.add(cookie),
+        Json(json!({ "username": username, "csrf_token": csrf })),
+    ))
+}
+
+async fn logout(
+    State(st): State<AppState>,
+    user: AuthUser,
+    jar: CookieJar,
+) -> ApiResult<(CookieJar, StatusCode)> {
+    sqlx::query("UPDATE sessions SET revoked = 1 WHERE id = ?")
+        .bind(&user.session_id)
+        .execute(&st.db)
+        .await?;
+    audit::record(
+        &st.db,
+        Some(&user.username),
+        None,
+        "auth.logout",
+        "success",
+        None,
+        &uuid::Uuid::new_v4().to_string(),
+        None,
+    )
+    .await;
+    Ok((
+        jar.remove(Cookie::build(COOKIE).path("/")),
+        StatusCode::NO_CONTENT,
+    ))
+}
+
+async fn me(user: AuthUser) -> Json<serde_json::Value> {
+    Json(json!({ "username": user.username, "csrf_token": user.csrf }))
+}
+
+#[derive(Deserialize)]
+struct ChangePw {
+    current_password: String,
+    new_password: String,
+}
+
+async fn change_password(
+    State(st): State<AppState>,
+    user: AuthUser,
+    Json(req): Json<ChangePw>,
+) -> ApiResult<StatusCode> {
+    if req.new_password.len() < 10 {
+        return Err(ApiError::bad_request(
+            "la nueva contraseña debe tener al menos 10 caracteres",
+        ));
+    }
+    let hash: String = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = ?")
+        .bind(&user.id)
+        .fetch_one(&st.db)
+        .await?;
+    let cur = req.current_password.clone();
+    if !tokio::task::spawn_blocking(move || verify_password(&cur, &hash))
+        .await
+        .unwrap_or(false)
+    {
+        return Err(ApiError::forbidden("la contraseña actual no es correcta"));
+    }
+    let np = req.new_password.clone();
+    let new_hash = tokio::task::spawn_blocking(move || hash_password(&np))
+        .await
+        .map_err(ApiError::internal)?
+        .map_err(ApiError::internal)?;
+    sqlx::query("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?")
+        .bind(new_hash)
+        .bind(now())
+        .bind(&user.id)
+        .execute(&st.db)
+        .await?;
+    // Revoke every other session of this user.
+    sqlx::query("UPDATE sessions SET revoked = 1 WHERE user_id = ? AND id != ?")
+        .bind(&user.id)
+        .bind(&user.session_id)
+        .execute(&st.db)
+        .await?;
+    audit::record(
+        &st.db,
+        Some(&user.username),
+        None,
+        "auth.change_password",
+        "success",
+        None,
+        &uuid::Uuid::new_v4().to_string(),
+        None,
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
+}

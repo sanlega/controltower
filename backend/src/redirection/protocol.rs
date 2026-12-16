@@ -1,0 +1,250 @@
+//! Intel AMT Redirection protocol handshake (TCP 16994).
+//!
+//! StartRedirectionSession(0x10) -> Reply(0x11) -> AuthenticateSession query(0x13/type 0)
+//! -> Digest challenge(0x14/type 4) -> Digest response(0x13/type 4) -> success(0x14/status 0)
+//! then a protocol-specific channel open (KVM: 0x40/0x41, SOL: 0x20/0x21/0x27, IDER: none).
+//! Byte layout verified against MeshCentral's amt-redir-ws (Apache-2.0).
+
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+use tokio::time::timeout;
+
+use crate::amt::digest::{md5_hex, random_hex};
+
+pub const AUTH_URI: &str = "/RedirectionService";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RedirProtocol {
+    Sol,
+    Kvm,
+    Ider,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum RedirError {
+    #[error("no se pudo conectar al puerto de redirección (¿listener desactivado?)")]
+    Connect,
+    #[error("tiempo agotado durante la negociación de redirección")]
+    Timeout,
+    #[error(
+        "AMT rechazó la sesión de redirección (estado {0}); puede que el servicio esté deshabilitado u ocupado"
+    )]
+    Rejected(u8),
+    #[error("credenciales AMT incorrectas en la redirección")]
+    Auth,
+    #[error("AMT no ofrece autenticación Digest en redirección")]
+    NoDigest,
+    #[error("protocolo de redirección inesperado: {0}")]
+    Protocol(String),
+    #[error("conexión cerrada por AMT")]
+    Closed,
+}
+
+impl RedirError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            RedirError::Connect => "offline",
+            RedirError::Timeout => "timeout",
+            RedirError::Rejected(_) => "redirection_rejected",
+            RedirError::Auth => "auth_failed",
+            RedirError::NoDigest | RedirError::Protocol(_) => "protocol_error",
+            RedirError::Closed => "closed",
+        }
+    }
+}
+
+/// A TCP stream with a read-ahead buffer.
+pub struct Conn {
+    pub stream: TcpStream,
+    pub buf: Vec<u8>,
+    pub io_timeout: Duration,
+}
+
+impl Conn {
+    pub async fn need(&mut self, n: usize) -> Result<(), RedirError> {
+        let mut tmp = [0u8; 8192];
+        while self.buf.len() < n {
+            let r = timeout(self.io_timeout, self.stream.read(&mut tmp))
+                .await
+                .map_err(|_| RedirError::Timeout)?;
+            match r {
+                Ok(0) | Err(_) => return Err(RedirError::Closed),
+                Ok(k) => self.buf.extend_from_slice(&tmp[..k]),
+            }
+        }
+        Ok(())
+    }
+
+    pub fn consume(&mut self, n: usize) -> Vec<u8> {
+        self.buf.drain(..n).collect()
+    }
+
+    pub async fn send(&mut self, data: &[u8]) -> Result<(), RedirError> {
+        timeout(self.io_timeout, self.stream.write_all(data))
+            .await
+            .map_err(|_| RedirError::Timeout)?
+            .map_err(|_| RedirError::Closed)
+    }
+}
+
+fn le32(v: usize) -> [u8; 4] {
+    (v as u32).to_le_bytes()
+}
+
+fn push_str8(out: &mut Vec<u8>, s: &str) {
+    out.push(s.len() as u8);
+    out.extend_from_slice(s.as_bytes());
+}
+
+/// Connect and authenticate. On return the connection is ready for protocol-specific setup.
+pub async fn connect(
+    addr: SocketAddr,
+    user: &str,
+    pass: &str,
+    proto: RedirProtocol,
+    connect_timeout: Duration,
+) -> Result<Conn, RedirError> {
+    if user.len() > 255 || pass.len() > 255 {
+        return Err(RedirError::Protocol(
+            "usuario/contraseña demasiado largos".into(),
+        ));
+    }
+    let stream = timeout(connect_timeout, TcpStream::connect(addr))
+        .await
+        .map_err(|_| RedirError::Timeout)?
+        .map_err(|_| RedirError::Connect)?;
+    stream.set_nodelay(true).ok();
+    let mut c = Conn {
+        stream,
+        buf: Vec::new(),
+        io_timeout: connect_timeout,
+    };
+
+    let start: &[u8] = match proto {
+        RedirProtocol::Sol => &[0x10, 0x00, 0x00, 0x00, b'S', b'O', b'L', b' '],
+        RedirProtocol::Kvm => &[0x10, 0x01, 0x00, 0x00, b'K', b'V', b'M', b'R'],
+        RedirProtocol::Ider => &[0x10, 0x00, 0x00, 0x00, b'I', b'D', b'E', b'R'],
+    };
+    c.send(start).await?;
+
+    // StartRedirectionSessionReply
+    c.need(4).await?;
+    if c.buf[0] != 0x11 {
+        return Err(RedirError::Protocol(format!(
+            "esperaba 0x11, recibido {:#04x}",
+            c.buf[0]
+        )));
+    }
+    if c.buf[1] != 0 {
+        return Err(RedirError::Rejected(c.buf[1]));
+    }
+    c.need(13).await?;
+    let oem = c.buf[12] as usize;
+    c.need(13 + oem).await?;
+    c.consume(13 + oem);
+
+    // Query supported authentication methods.
+    c.send(&[0x13, 0, 0, 0, 0, 0, 0, 0, 0]).await?;
+    let (_, _, methods) = read_auth_reply(&mut c).await?;
+    if !methods.contains(&4) {
+        return Err(RedirError::NoDigest);
+    }
+
+    // Digest (type 4, with cnonce/qop): initial request carries user + URI only.
+    let mut m = vec![0x13, 0, 0, 0, 4];
+    m.extend_from_slice(&le32(user.len() + AUTH_URI.len() + 8));
+    push_str8(&mut m, user);
+    m.extend_from_slice(&[0, 0]);
+    push_str8(&mut m, AUTH_URI);
+    m.extend_from_slice(&[0, 0, 0, 0]);
+    c.send(&m).await?;
+
+    let (status, atype, data) = read_auth_reply(&mut c).await?;
+    if atype != 4 || status != 1 {
+        return Err(if status == 0 {
+            RedirError::Protocol("autenticado sin desafío".into())
+        } else {
+            RedirError::Auth
+        });
+    }
+    let mut p = 0usize;
+    let mut field = |d: &[u8]| -> Result<String, RedirError> {
+        let l = *d
+            .get(p)
+            .ok_or_else(|| RedirError::Protocol("desafío truncado".into()))?
+            as usize;
+        let s = d
+            .get(p + 1..p + 1 + l)
+            .ok_or_else(|| RedirError::Protocol("desafío truncado".into()))?;
+        p += 1 + l;
+        Ok(String::from_utf8_lossy(s).into_owned())
+    };
+    let realm = field(&data)?;
+    let nonce = field(&data)?;
+    let qop = field(&data)?;
+    let cnonce = random_hex(16);
+    let nc = "00000002";
+    let ha1 = md5_hex(&format!("{user}:{realm}:{pass}"));
+    let ha2 = md5_hex(&format!("POST:{AUTH_URI}"));
+    let digest = md5_hex(&format!("{ha1}:{nonce}:{nc}:{cnonce}:{qop}:{ha2}"));
+
+    let total = user.len()
+        + realm.len()
+        + nonce.len()
+        + AUTH_URI.len()
+        + cnonce.len()
+        + nc.len()
+        + digest.len()
+        + 7
+        + qop.len()
+        + 1;
+    let mut m = vec![0x13, 0, 0, 0, 4];
+    m.extend_from_slice(&le32(total));
+    for s in [user, &realm, &nonce, AUTH_URI, &cnonce, nc, &digest, &qop] {
+        push_str8(&mut m, s);
+    }
+    c.send(&m).await?;
+
+    let (status, _, _) = read_auth_reply(&mut c).await?;
+    if status != 0 {
+        return Err(RedirError::Auth);
+    }
+    Ok(c)
+}
+
+/// Returns (status, auth type, auth data).
+async fn read_auth_reply(c: &mut Conn) -> Result<(u8, u8, Vec<u8>), RedirError> {
+    c.need(9).await?;
+    if c.buf[0] != 0x14 {
+        return Err(RedirError::Protocol(format!(
+            "esperaba 0x14, recibido {:#04x}",
+            c.buf[0]
+        )));
+    }
+    let len = u32::from_le_bytes([c.buf[5], c.buf[6], c.buf[7], c.buf[8]]) as usize;
+    if len > 4096 {
+        return Err(RedirError::Protocol(
+            "respuesta de autenticación demasiado grande".into(),
+        ));
+    }
+    c.need(9 + len).await?;
+    let msg = c.consume(9 + len);
+    Ok((msg[1], msg[4], msg[9..].to_vec()))
+}
+
+/// Open the KVM channel. Afterwards the stream carries raw RFB (version "RFB 004.000").
+pub async fn open_kvm(c: &mut Conn) -> Result<(), RedirError> {
+    c.send(&[0x40, 0, 0, 0, 0, 0, 0, 0]).await?;
+    c.need(8).await?;
+    if c.buf[0] != 0x41 {
+        return Err(RedirError::Protocol(format!(
+            "esperaba 0x41, recibido {:#04x}",
+            c.buf[0]
+        )));
+    }
+    c.consume(8);
+    Ok(())
+}
