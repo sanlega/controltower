@@ -46,7 +46,7 @@ function Tile({
           <Badge tone={state === 'connected' ? 'ok' : state === 'error' || state === 'busy' ? 'bad' : 'idle'}>{STATE_LABEL[state]}</Badge>
           {focused && <Badge tone="accent">{t('teclado')}</Badge>}
           <div className="ml-auto flex items-center">
-            {focused && maximized && <KeyButtons get={() => rfb.current?.get() ?? null} small />}
+            {focused && maximized && <KeyButtons get={() => rfb.current?.get() ?? null} small layout={d.keyboard_layout} />}
             <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => onMove(-1)} title={t('Mover a la izquierda')}>
               <ChevronLeft className="h-3.5 w-3.5" />
             </Button>

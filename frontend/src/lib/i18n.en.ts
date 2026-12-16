@@ -355,4 +355,19 @@ export const en: Record<string, string> = {
   "Verificando…": "Verifying…",
   "Elige el mismo archivo para reanudar.":
     "Pick the same file again to resume.",
+  "Escribir texto en el equipo remoto": "Type text on the remote machine",
+  "La consola no está conectada": "The console is not connected",
+  Detener: "Stop",
+  "Escribiendo {pct}%": "Typing {pct}%",
+  Escribir: "Type",
+  "Se teclea carácter a carácter en la ventana que tenga el foco en el equipo remoto. No uses esto para textos largos.":
+    "Text is typed key by key into whatever window has focus on the remote machine. Not meant for long texts.",
+  "Pega o escribe aquí el texto": "Paste or type the text here",
+  "Distribución de teclado del equipo remoto": "Remote keyboard layout",
+  "Español (España)": "Spanish (Spain)",
+  "No se pueden teclear y se omitirán: {chars}":
+    "These can't be typed and will be skipped: {chars}",
+  "Captura de pantalla (PNG)": "Screenshot (PNG)",
+  "Detener y guardar grabación": "Stop and save recording",
+  "Grabar sesión (WebM)": "Record session (WebM)",
 };

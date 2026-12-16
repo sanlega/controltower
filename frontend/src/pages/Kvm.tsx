@@ -1,9 +1,10 @@
-import { ArrowLeft, Expand, Eye, EyeOff, Maximize, Minimize, Rocket, RotateCw, X } from 'lucide-react'
+import { ArrowLeft, Camera, Circle, Expand, Eye, EyeOff, Maximize, Minimize, Rocket, RotateCw, Square, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import type RFB from '@novnc/novnc'
 import { PowerMenu } from '@/components/DeviceActions'
-import { Badge, Button, Select } from '@/components/ui'
+import { Badge, Button, Select, toast } from '@/components/ui'
+import { screenshot, startRecording } from '@/features/kvm/capture'
 import { KeyButtons, KvmConsole, STATE_LABEL } from '@/features/kvm/KvmConsole'
 import type { KvmState } from '@/features/kvm/KvmView'
 import { bootAction, useDevice, useSessions } from '@/hooks/queries'
@@ -24,6 +25,9 @@ export function KvmPage() {
   const [fs, setFs] = useState(false)
   const rfbApi = useRef<{ get: () => RFB | null; reconnect: (t?: boolean) => void } | null>(null)
   const root = useRef<HTMLDivElement>(null)
+  const stopRec = useRef<(() => void) | null>(null)
+  const [recSince, setRecSince] = useState<number | null>(null)
+  const [, tick] = useState(0)
 
   const onState = useCallback((s: KvmState, sessionId: string | null) => {
     setState(s)
@@ -36,6 +40,34 @@ export function KvmPage() {
     document.addEventListener('fullscreenchange', h)
     return () => document.removeEventListener('fullscreenchange', h)
   }, [])
+
+  // Keep the recording timer moving; stop (and save) the recording when leaving the page.
+  useEffect(() => {
+    if (recSince == null) return
+    const i = setInterval(() => tick((n) => n + 1), 1000)
+    return () => clearInterval(i)
+  }, [recSince])
+  useEffect(() => () => stopRec.current?.(), [])
+
+  const canvas = () => root.current?.querySelector<HTMLCanvasElement>('.kvm-screen canvas') ?? null
+  const shot = () => {
+    const c = canvas()
+    if (!c || state !== 'connected') return toast.error(t('La consola no está conectada'))
+    screenshot(c, dev.data?.name ?? 'kvm')
+  }
+  const toggleRec = () => {
+    if (stopRec.current) {
+      stopRec.current()
+      stopRec.current = null
+      setRecSince(null)
+      return
+    }
+    const c = canvas()
+    if (!c || state !== 'connected') return toast.error(t('La consola no está conectada'))
+    stopRec.current = startRecording(c, dev.data?.name ?? 'kvm')
+    setRecSince(Date.now())
+  }
+  const recSecs = recSince == null ? 0 : Math.floor((Date.now() - recSince) / 1000)
 
   if (!id) return null
   const d = dev.data
@@ -57,7 +89,7 @@ export function KvmPage() {
           </span>
         )}
         <div className="mx-2 h-5 w-px bg-line" />
-        <KeyButtons get={() => rfbApi.current?.get() ?? null} />
+        <KeyButtons get={() => rfbApi.current?.get() ?? null} layout={layout} />
         <div className="ml-auto flex items-center gap-1.5">
           <Select
             className="h-7 text-xs"
@@ -69,6 +101,21 @@ export function KvmPage() {
             <option value="es">{t('Teclado: español')}</option>
             <option value="us">{t('Teclado: inglés EE. UU.')}</option>
           </Select>
+          <Button size="sm" variant="ghost" onClick={shot} title={t('Captura de pantalla (PNG)')}>
+            <Camera className="h-4 w-4" />
+          </Button>
+          <Button size="sm" variant={recSince != null ? 'danger' : 'ghost'} onClick={toggleRec} title={recSince != null ? t('Detener y guardar grabación') : t('Grabar sesión (WebM)')}>
+            {recSince != null ? (
+              <>
+                <Square className="h-3.5 w-3.5" />
+                <span className="tabular-nums">
+                  {Math.floor(recSecs / 60)}:{String(recSecs % 60).padStart(2, '0')}
+                </span>
+              </>
+            ) : (
+              <Circle className="h-4 w-4 text-red-400" />
+            )}
+          </Button>
           <Button size="sm" variant="ghost" onClick={() => setViewOnly((v) => !v)} title={viewOnly ? t('Permitir control') : t('Solo ver')}>
             {viewOnly ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </Button>
