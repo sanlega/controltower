@@ -1,6 +1,8 @@
 //! Virtual media: ISO/IMG library under MEDIA_STORAGE_PATH and backend-held USB-R mounts
 //! (they keep running when the browser closes).
 
+pub mod download;
+
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -38,6 +40,7 @@ pub struct Mount {
 pub struct MediaManager {
     mounts: Mutex<HashMap<String, Arc<Mount>>>,
     uploads_busy: Arc<Mutex<std::collections::HashSet<String>>>,
+    pub downloads: Mutex<HashMap<String, Arc<download::Download>>>,
 }
 
 /// Held while a request writes to an upload; released on drop.
@@ -54,6 +57,7 @@ impl MediaManager {
         MediaManager {
             mounts: Mutex::new(HashMap::new()),
             uploads_busy: Arc::default(),
+            downloads: Mutex::new(HashMap::new()),
         }
     }
 
@@ -265,6 +269,27 @@ async fn check_budget(st: &AppState, size: u64) -> ApiResult<()> {
     Ok(())
 }
 
+/// Register a finished file (already renamed to `stored`) in the image library.
+async fn add_to_library(
+    st: &AppState,
+    id: &str,
+    filename: &str,
+    stored: &str,
+    size: u64,
+    sha: &str,
+) -> ApiResult<()> {
+    sqlx::query("INSERT INTO media_images (id, filename, stored_name, size, sha256, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(id)
+        .bind(filename)
+        .bind(stored)
+        .bind(size as i64)
+        .bind(sha)
+        .bind(now())
+        .execute(&st.db)
+        .await?;
+    Ok(())
+}
+
 /// POST /images/uploads — declare a file (name, size, SHA-256) and get an upload id.
 pub async fn start_upload(
     State(st): State<AppState>,
@@ -422,15 +447,7 @@ pub async fn complete_upload(
         .await
         .map_err(ApiError::internal)?;
     let _ = tokio::fs::remove_file(&meta_path).await;
-    sqlx::query("INSERT INTO media_images (id, filename, stored_name, size, sha256, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-        .bind(&id)
-        .bind(&meta.filename)
-        .bind(&stored)
-        .bind(meta.size as i64)
-        .bind(&sha)
-        .bind(now())
-        .execute(&st.db)
-        .await?;
+    add_to_library(&st, &id, &meta.filename, &stored, meta.size, &sha).await?;
     audit::record(
         &st.db,
         Some(&u.username),

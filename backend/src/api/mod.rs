@@ -67,6 +67,14 @@ pub fn routes() -> Router<AppState> {
         .route("/images", get(media::list_images))
         .route("/images/uploads", post(media::start_upload))
         .route(
+            "/images/downloads",
+            get(media::download::list_downloads).post(media::download::start_download),
+        )
+        .route(
+            "/images/downloads/{id}",
+            delete(media::download::cancel_download),
+        )
+        .route(
             "/images/uploads/{id}",
             get(media::upload_status)
                 .put(media::put_chunk)

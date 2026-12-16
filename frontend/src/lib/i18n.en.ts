@@ -370,4 +370,22 @@ export const en: Record<string, string> = {
   "Captura de pantalla (PNG)": "Screenshot (PNG)",
   "Detener y guardar grabación": "Stop and save recording",
   "Grabar sesión (WebM)": "Record session (WebM)",
+  "Descarga iniciada en el servidor": "Download started on the server",
+  "Descargar desde URL": "Download from URL",
+  "Descargar imagen desde URL": "Download image from URL",
+  Descargar: "Download",
+  "El servidor descarga el archivo directamente: no pasa por tu navegador ni por el túnel.":
+    "The server downloads the file itself: it never goes through your browser or the tunnel.",
+  "Nombre del archivo (opcional)": "File name (optional)",
+  "Por defecto, el final de la URL. Debe acabar en .iso o .img.":
+    "Defaults to the end of the URL. Must end in .iso or .img.",
+  "SHA-256 esperado (opcional)": "Expected SHA-256 (optional)",
+  "Si lo indicas, la imagen se descarta si no coincide.":
+    "If set, the image is discarded when it doesn't match.",
+  Descargando: "Downloading",
+  Completada: "Completed",
+  Cancelada: "Cancelled",
+  "Descargas en el servidor": "Server downloads",
+  "Cancelar descarga": "Cancel download",
+  "Quitar de la lista": "Remove from list",
 };

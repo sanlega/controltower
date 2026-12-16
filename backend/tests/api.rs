@@ -382,6 +382,39 @@ async fn chunked_image_upload_resumes_and_checks_hash() {
 }
 
 #[tokio::test]
+async fn image_download_rejects_unsafe_targets() {
+    let s = start().await;
+    let c = Client::login(&s.base).await;
+    let cases = [
+        ("http://127.0.0.1:1/x.iso", StatusCode::FORBIDDEN),
+        (
+            "http://169.254.169.254/latest/meta-data/x.iso",
+            StatusCode::FORBIDDEN,
+        ),
+        ("http://localhost:1/x.iso", StatusCode::FORBIDDEN),
+        ("file:///etc/passwd.iso", StatusCode::BAD_REQUEST),
+        ("http://example.invalid/readme.txt", StatusCode::BAD_REQUEST),
+        ("not a url", StatusCode::BAD_REQUEST),
+    ];
+    for (url, want) in cases {
+        let (st, b) = c
+            .send(
+                reqwest::Method::POST,
+                "/images/downloads",
+                Some(json!({ "url": url })),
+                true,
+            )
+            .await;
+        assert_eq!(st, want, "{url}: {b}");
+    }
+    let (st, b) = c
+        .send(reqwest::Method::GET, "/images/downloads", None, false)
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(b["downloads"], json!([]));
+}
+
+#[tokio::test]
 async fn invalid_config_fails_with_clear_error() {
     let dir = temp_dir();
     let out = base_cmd(&dir, free_port())

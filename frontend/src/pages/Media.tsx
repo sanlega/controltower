@@ -7,6 +7,7 @@ import { useDevices, useImages } from '@/hooks/queries'
 import { api, errorMessage } from '@/lib/api'
 import type { Device, MediaStatus } from '@/lib/types'
 import { formatBytes, formatDate } from '@/lib/utils'
+import { DownloadButton, DownloadList } from '@/features/media/Downloads'
 import { canResume, uploadImage, type UploadPhase } from '@/lib/upload'
 import { t } from '@/lib/i18n'
 
@@ -111,6 +112,7 @@ export function MediaPage() {
         subtitle={t('Imágenes ISO/IMG servidas al equipo por USB-R/IDE-R')}
         actions={
           <>
+            <DownloadButton />
             <input
               ref={fileRef}
               type="file"
@@ -135,6 +137,7 @@ export function MediaPage() {
         }
       />
       <div className="grid gap-4 p-6 xl:grid-cols-2">
+        <DownloadList />
         <Card>
           <CardHeader title={t('Imágenes')} actions={data && <span className="text-xs text-muted">{t('{used} de {max}', { used: formatBytes(data.used_bytes), max: formatBytes(data.max_bytes) })}</span>} />
           {!data?.images.length ? (

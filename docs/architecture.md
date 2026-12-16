@@ -50,3 +50,9 @@ Para pasar por túneles que limitan el cuerpo de cada petición (Cloudflare: 100
 5. `DELETE /api/v1/images/uploads/{id}` → cancelar.
 
 El estado vive en disco (`.upload-{id}` + `.upload-{id}.json` en `MEDIA_STORAGE_PATH`), así que sobrevive a reinicios. El navegador calcula el SHA-256 por partes (`hash-wasm`), reintenta los trozos con espera exponencial y guarda el `upload_id` en `localStorage` para reanudar si se vuelve a elegir el mismo archivo.
+
+## Descarga de imágenes por URL
+
+`POST /api/v1/images/downloads` `{url, filename?, sha256?}` hace que el servidor descargue la imagen en segundo plano (`GET /api/v1/images/downloads` para el progreso, `DELETE …/{id}` para cancelar o quitarla de la lista). Antes de responder abre la conexión, así los errores de URL, DNS o HTTP se ven al momento.
+
+Protección SSRF: se resuelve el host y se conecta solo a la IP comprobada. Se rechazan las direcciones locales (loopback), las link-local (incluido el servicio de metadatos 169.254.169.254) y las no especificadas. Las redirecciones se siguen a mano, comprobando cada salto (máximo 5). Se permiten IP de LAN (por ejemplo, un NAS). En la auditoría y en la interfaz solo aparece `esquema://host[:puerto]/ruta`, sin credenciales ni query. El estado de las descargas vive en memoria: si se reinicia el contenedor, una descarga en curso se pierde y hay que lanzarla de nuevo.
