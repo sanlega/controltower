@@ -7,31 +7,8 @@ import { useDevices, useImages } from '@/hooks/queries'
 import { api, errorMessage } from '@/lib/api'
 import type { Device, MediaStatus } from '@/lib/types'
 import { formatBytes, formatDate } from '@/lib/utils'
-import { useAuth } from '@/stores/auth'
+import { canResume, uploadImage, type UploadPhase } from '@/lib/upload'
 import { t } from '@/lib/i18n'
-
-/** XHR upload so we can show progress (fetch has no upload progress). */
-function uploadWithProgress(file: File, onProgress: (p: number) => void): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const x = new XMLHttpRequest()
-    x.open('POST', `/api/v1/images?filename=${encodeURIComponent(file.name)}`)
-    x.setRequestHeader('x-csrf-token', useAuth.getState().csrf ?? '')
-    x.setRequestHeader('content-type', 'application/octet-stream')
-    x.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total)
-    x.onload = () => {
-      if (x.status < 300) return resolve()
-      let msg = `HTTP ${x.status}`
-      try {
-        msg = JSON.parse(x.responseText).error.message
-      } catch {
-        /* keep generic */
-      }
-      reject(new Error(msg))
-    }
-    x.onerror = () => reject(new Error(t('Error de red durante la subida')))
-    x.send(file)
-  })
-}
 
 function Level({ ok, label }: { ok: boolean; label: string }) {
   return <Badge tone={ok ? 'ok' : 'off'}>{label}</Badge>
@@ -78,7 +55,7 @@ export function MediaPage() {
   const images = useImages()
   const devices = useDevices()
   const fileRef = useRef<HTMLInputElement>(null)
-  const [progress, setProgress] = useState<number | null>(null)
+  const [progress, setProgress] = useState<{ phase: UploadPhase; p: number } | null>(null)
   const [dev, setDev] = useState('')
   const [img, setImg] = useState('')
   const [start, setStart] = useState('reboot')
@@ -86,13 +63,13 @@ export function MediaPage() {
   const [busy, setBusy] = useState(false)
 
   const upload = async (f: File) => {
-    setProgress(0)
+    setProgress({ phase: 'hash', p: 0 })
     try {
-      await uploadWithProgress(f, setProgress)
+      await uploadImage(f, (phase, p) => setProgress({ phase, p }))
       toast.ok(t('{name} subida', { name: f.name }))
       qc.invalidateQueries({ queryKey: ['images'] })
     } catch (e) {
-      toast.error(errorMessage(e))
+      toast.error(canResume(f) ? `${errorMessage(e)} ${t('Elige el mismo archivo para reanudar.')}` : errorMessage(e))
     } finally {
       setProgress(null)
     }
@@ -146,7 +123,13 @@ export function MediaPage() {
               }}
             />
             <Button variant="primary" loading={progress != null} onClick={() => fileRef.current?.click()}>
-              <Upload className="h-4 w-4" /> {progress != null ? t('Subiendo {pct}%', { pct: Math.round(progress * 100) }) : t('Subir imagen')}
+              <Upload className="h-4 w-4" /> {progress == null
+                ? t('Subir imagen')
+                : progress.phase === 'hash'
+                  ? t('Calculando SHA-256 {pct}%', { pct: Math.round(progress.p * 100) })
+                  : progress.phase === 'verify'
+                    ? t('Verificando…')
+                    : t('Subiendo {pct}%', { pct: Math.round(progress.p * 100) })}
             </Button>
           </>
         }

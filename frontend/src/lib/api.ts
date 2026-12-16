@@ -12,7 +12,7 @@ export class ApiError extends Error {
 
 const BASE = '/api/v1'
 
-async function request<T>(method: string, path: string, body?: unknown, raw?: BodyInit): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {}
   if (method !== 'GET') headers['x-csrf-token'] = useAuth.getState().csrf ?? ''
   if (body !== undefined) headers['content-type'] = 'application/json'
@@ -20,7 +20,7 @@ async function request<T>(method: string, path: string, body?: unknown, raw?: Bo
     method,
     headers,
     credentials: 'same-origin',
-    body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined),
+    body: body !== undefined ? JSON.stringify(body) : undefined,
   })
   if (res.status === 401 && !path.startsWith('/auth/login')) {
     useAuth.getState().clear()
@@ -46,7 +46,6 @@ export const api = {
   post: <T>(p: string, b?: unknown) => request<T>('POST', p, b ?? {}),
   patch: <T>(p: string, b: unknown) => request<T>('PATCH', p, b),
   del: <T>(p: string) => request<T>('DELETE', p),
-  upload: <T>(p: string, file: Blob) => request<T>('POST', p, undefined, file),
 }
 
 /** Absolute ws(s):// URL for an API path. */

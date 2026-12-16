@@ -272,6 +272,116 @@ async fn auth_csrf_devices_and_policy() {
 }
 
 #[tokio::test]
+async fn chunked_image_upload_resumes_and_checks_hash() {
+    use sha2::{Digest, Sha256};
+    let s = start().await;
+    let c = Client::login(&s.base).await;
+    let iso: Vec<u8> = (0..3 * 2048).map(|i| (i % 251) as u8).collect();
+    let sha = hex::encode(Sha256::digest(&iso));
+    let put = |id: &str, off: usize, len: usize| {
+        c.http
+            .put(format!(
+                "{}/api/v1/images/uploads/{id}?offset={off}",
+                c.base
+            ))
+            .header("cookie", &c.cookie)
+            .header("origin", &c.base)
+            .header("x-csrf-token", &c.csrf)
+            .body(iso[off..off + len].to_vec())
+            .send()
+    };
+
+    // Bad declared hash is rejected only at complete, and the upload is discarded.
+    let (st, b) = c
+        .send(
+            reqwest::Method::POST,
+            "/images/uploads",
+            Some(json!({"filename": "bad.iso", "size": iso.len(), "sha256": "0".repeat(64)})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED, "{b}");
+    let bad = b["upload_id"].as_str().unwrap().to_string();
+    assert!(put(&bad, 0, iso.len()).await.unwrap().status().is_success());
+    let (st, b) = c
+        .send(
+            reqwest::Method::POST,
+            &format!("/images/uploads/{bad}/complete"),
+            Some(json!({})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{b}");
+    assert_eq!(b["error"]["code"], "hash_mismatch");
+
+    // Good upload in chunks, with a wrong offset and a resume in between.
+    let (st, b) = c
+        .send(
+            reqwest::Method::POST,
+            "/images/uploads",
+            Some(json!({"filename": "good.iso", "size": iso.len(), "sha256": sha})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED, "{b}");
+    assert_eq!(b["chunk_size"], 50 * 1024 * 1024);
+    let id = b["upload_id"].as_str().unwrap().to_string();
+    assert!(put(&id, 0, 2048).await.unwrap().status().is_success());
+    assert_eq!(
+        put(&id, 4096, 2048).await.unwrap().status(),
+        StatusCode::CONFLICT
+    );
+    let (st, b) = c
+        .send(
+            reqwest::Method::GET,
+            &format!("/images/uploads/{id}"),
+            None,
+            false,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(b["offset"], 2048);
+    let (st, _) = c
+        .send(
+            reqwest::Method::POST,
+            &format!("/images/uploads/{id}/complete"),
+            Some(json!({})),
+            true,
+        )
+        .await;
+    assert_eq!(
+        st,
+        StatusCode::CONFLICT,
+        "incomplete upload must not finish"
+    );
+    assert!(put(&id, 2048, 4096).await.unwrap().status().is_success());
+    let (st, b) = c
+        .send(
+            reqwest::Method::POST,
+            &format!("/images/uploads/{id}/complete"),
+            Some(json!({})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED, "{b}");
+    assert_eq!(b["sha256"], sha);
+    let (_, list) = c.send(reqwest::Method::GET, "/images", None, false).await;
+    assert_eq!(list["images"][0]["filename"], "good.iso");
+    assert_eq!(list["images"][0]["size"], iso.len());
+
+    // Path traversal through the id is impossible.
+    let (st, _) = c
+        .send(
+            reqwest::Method::GET,
+            "/images/uploads/..%2F..%2Fetc",
+            None,
+            false,
+        )
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn invalid_config_fails_with_clear_error() {
     let dir = temp_dir();
     let out = base_cmd(&dir, free_port())

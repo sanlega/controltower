@@ -37,13 +37,35 @@ pub struct Mount {
 
 pub struct MediaManager {
     mounts: Mutex<HashMap<String, Arc<Mount>>>,
+    uploads_busy: Arc<Mutex<std::collections::HashSet<String>>>,
+}
+
+/// Held while a request writes to an upload; released on drop.
+pub struct UploadGuard(Arc<Mutex<std::collections::HashSet<String>>>, String);
+
+impl Drop for UploadGuard {
+    fn drop(&mut self) {
+        self.0.lock().unwrap().remove(&self.1);
+    }
 }
 
 impl MediaManager {
     pub fn new() -> Self {
         MediaManager {
             mounts: Mutex::new(HashMap::new()),
+            uploads_busy: Arc::default(),
         }
+    }
+
+    /// One request at a time per upload, so two chunks never interleave.
+    pub fn lock_upload(&self, id: &str) -> ApiResult<UploadGuard> {
+        if !self.uploads_busy.lock().unwrap().insert(id.to_string()) {
+            return Err(ApiError::conflict(
+                "upload_busy",
+                "ya hay una petición en curso para esta subida",
+            ));
+        }
+        Ok(UploadGuard(self.uploads_busy.clone(), id.to_string()))
     }
 
     pub fn mount_status(&self, device_id: &str) -> Value {
@@ -141,86 +163,270 @@ pub async fn list_images(State(st): State<AppState>, _u: AuthUser) -> ApiResult<
     })))
 }
 
-#[derive(Deserialize)]
-pub struct UploadQ {
+/// Chunk size the client should use: well under Cloudflare's 100 MB request-body cap.
+pub const CHUNK_SIZE: u64 = 50 * 1024 * 1024;
+/// Route body limit for one chunk (some slack over CHUNK_SIZE).
+pub const CHUNK_BODY_LIMIT: usize = 64 * 1024 * 1024;
+/// Unfinished uploads older than this are deleted when a new one starts.
+const STALE_UPLOAD: Duration = Duration::from_secs(48 * 3600);
+
+/// Upload session persisted next to its partial file, so uploads resume across restarts.
+#[derive(serde::Serialize, Deserialize)]
+struct UploadMeta {
     filename: String,
+    size: u64,
+    sha256: String,
+    username: String,
 }
 
-/// Streaming upload: body is the raw file; name via ?filename=. Stored under a random name.
-pub async fn upload_image(
+fn upload_paths(st: &AppState, id: &str) -> ApiResult<(std::path::PathBuf, std::path::PathBuf)> {
+    // The id becomes part of a path: only accept canonical UUIDs.
+    let id = uuid::Uuid::parse_str(id)
+        .map_err(|_| ApiError::not_found("subida no encontrada"))?
+        .to_string();
+    Ok((
+        st.cfg.media_path.join(format!(".upload-{id}")),
+        st.cfg.media_path.join(format!(".upload-{id}.json")),
+    ))
+}
+
+async fn load_upload(
+    st: &AppState,
+    id: &str,
+    u: &AuthUser,
+) -> ApiResult<(UploadMeta, u64, std::path::PathBuf, std::path::PathBuf)> {
+    let (data, meta_path) = upload_paths(st, id)?;
+    let raw = tokio::fs::read(&meta_path)
+        .await
+        .map_err(|_| ApiError::not_found("subida no encontrada o caducada"))?;
+    let meta: UploadMeta = serde_json::from_slice(&raw).map_err(ApiError::internal)?;
+    if meta.username != u.username {
+        return Err(ApiError::not_found("subida no encontrada o caducada"));
+    }
+    let offset = tokio::fs::metadata(&data)
+        .await
+        .map_err(|_| ApiError::not_found("subida no encontrada o caducada"))?
+        .len();
+    Ok((meta, offset, data, meta_path))
+}
+
+async fn remove_stale_uploads(dir: &std::path::Path) {
+    let Ok(mut rd) = tokio::fs::read_dir(dir).await else {
+        return;
+    };
+    while let Ok(Some(e)) = rd.next_entry().await {
+        let name = e.file_name().to_string_lossy().to_string();
+        let old = e
+            .metadata()
+            .await
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age > STALE_UPLOAD);
+        if name.starts_with(".upload-") && old {
+            let _ = tokio::fs::remove_file(e.path()).await;
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct StartUpload {
+    filename: String,
+    size: u64,
+    sha256: String,
+}
+
+fn check_size(ext: &str, size: u64) -> ApiResult<()> {
+    if size == 0 {
+        return Err(ApiError::bad_request("archivo vacío"));
+    }
+    if ext == "iso" && !size.is_multiple_of(2048) {
+        return Err(ApiError::bad_request(
+            "una ISO debe tener un tamaño múltiplo de 2048 bytes",
+        ));
+    }
+    if ext == "img" && !size.is_multiple_of(512) {
+        return Err(ApiError::bad_request(
+            "una IMG debe tener un tamaño múltiplo de 512 bytes",
+        ));
+    }
+    Ok(())
+}
+
+async fn check_budget(st: &AppState, size: u64) -> ApiResult<()> {
+    let used = used_bytes(st).await? as u64;
+    if size > st.cfg.media_max_bytes.saturating_sub(used) {
+        return Err(ApiError::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "storage_full",
+            "se supera MEDIA_MAX_STORAGE_GB",
+        ));
+    }
+    Ok(())
+}
+
+/// POST /images/uploads — declare a file (name, size, SHA-256) and get an upload id.
+pub async fn start_upload(
     State(st): State<AppState>,
     u: AuthUser,
-    Query(q): Query<UploadQ>,
-    body: Body,
+    Json(b): Json<StartUpload>,
 ) -> ApiResult<(StatusCode, Json<Value>)> {
-    let ext = valid_filename(&q.filename).ok_or_else(|| {
+    let ext = valid_filename(&b.filename).ok_or_else(|| {
         ApiError::bad_request(
             "nombre inválido: solo letras, números, ._-+() y extensión .iso o .img",
         )
     })?;
-    let used = used_bytes(&st).await? as u64;
-    let budget = st.cfg.media_max_bytes.saturating_sub(used);
+    let sha = b.sha256.to_ascii_lowercase();
+    if sha.len() != 64 || !sha.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(ApiError::bad_request("sha256 inválido"));
+    }
+    check_size(ext, b.size)?;
+    check_budget(&st, b.size).await?;
     tokio::fs::create_dir_all(&st.cfg.media_path)
         .await
         .map_err(ApiError::internal)?;
+    remove_stale_uploads(&st.cfg.media_path).await;
     let id = uuid::Uuid::new_v4().to_string();
-    let stored = format!("{id}.{ext}");
-    let final_path = st.cfg.media_path.join(&stored);
-    let tmp_path = st.cfg.media_path.join(format!(".upload-{id}"));
-    let mut f = tokio::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&tmp_path)
+    let (data, meta_path) = upload_paths(&st, &id)?;
+    tokio::fs::File::create_new(&data)
         .await
         .map_err(ApiError::internal)?;
-    let mut hasher = Sha256::new();
-    let mut size: u64 = 0;
+    let meta = UploadMeta {
+        filename: b.filename,
+        size: b.size,
+        sha256: sha,
+        username: u.username.clone(),
+    };
+    tokio::fs::write(
+        &meta_path,
+        serde_json::to_vec(&meta).map_err(ApiError::internal)?,
+    )
+    .await
+    .map_err(ApiError::internal)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "upload_id": id, "offset": 0, "size": meta.size, "chunk_size": CHUNK_SIZE })),
+    ))
+}
+
+/// GET /images/uploads/{id} — where to resume.
+pub async fn upload_status(
+    State(st): State<AppState>,
+    u: AuthUser,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Value>> {
+    let (meta, offset, _, _) = load_upload(&st, &id, &u).await?;
+    Ok(Json(json!({
+        "upload_id": id, "filename": meta.filename, "size": meta.size,
+        "offset": offset, "chunk_size": CHUNK_SIZE,
+    })))
+}
+
+#[derive(Deserialize)]
+pub struct ChunkQ {
+    offset: u64,
+}
+
+/// PUT /images/uploads/{id}?offset=N — append one chunk. The offset must equal the bytes
+/// already stored; on mismatch, 409 returns the real offset so the client can resume there.
+pub async fn put_chunk(
+    State(st): State<AppState>,
+    u: AuthUser,
+    Path(id): Path<String>,
+    Query(q): Query<ChunkQ>,
+    body: Body,
+) -> ApiResult<Json<Value>> {
+    let _busy = st.media.lock_upload(&id)?;
+    let (meta, offset, data, _) = load_upload(&st, &id, &u).await?;
+    if q.offset != offset {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "offset_mismatch",
+            format!("el servidor tiene {offset} bytes; reanuda desde ahí"),
+        ));
+    }
+    let mut f = tokio::fs::OpenOptions::new()
+        .append(true)
+        .open(&data)
+        .await
+        .map_err(ApiError::internal)?;
+    let mut written = offset;
     let mut stream = body.into_data_stream();
     let res: ApiResult<()> = async {
         while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(|_| ApiError::bad_request("subida interrumpida"))?;
-            size += chunk.len() as u64;
-            if size > budget {
-                return Err(ApiError::new(
-                    StatusCode::PAYLOAD_TOO_LARGE,
-                    "storage_full",
-                    "se supera MEDIA_MAX_STORAGE_GB",
-                ));
+            let chunk = chunk.map_err(|_| ApiError::bad_request("trozo interrumpido"))?;
+            written += chunk.len() as u64;
+            if written > meta.size {
+                return Err(ApiError::bad_request("el trozo supera el tamaño declarado"));
             }
-            hasher.update(&chunk);
             f.write_all(&chunk).await.map_err(ApiError::internal)?;
         }
-        f.flush().await.map_err(ApiError::internal)?;
-        if size == 0 {
-            return Err(ApiError::bad_request("archivo vacío"));
-        }
-        if ext == "iso" && !size.is_multiple_of(2048) {
-            return Err(ApiError::bad_request(
-                "una ISO debe tener un tamaño múltiplo de 2048 bytes",
-            ));
-        }
-        if ext == "img" && !size.is_multiple_of(512) {
-            return Err(ApiError::bad_request(
-                "una IMG debe tener un tamaño múltiplo de 512 bytes",
-            ));
-        }
-        Ok(())
+        f.flush().await.map_err(ApiError::internal)
     }
     .await;
     drop(f);
     if let Err(e) = res {
-        let _ = tokio::fs::remove_file(&tmp_path).await;
+        // Keep the chunk all-or-nothing so the stored offset is always a chunk boundary.
+        if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&data) {
+            let _ = f.set_len(offset);
+        }
         return Err(e);
     }
-    tokio::fs::rename(&tmp_path, &final_path)
+    Ok(Json(json!({ "offset": written, "size": meta.size })))
+}
+
+/// POST /images/uploads/{id}/complete — check size and SHA-256, then add to the library.
+pub async fn complete_upload(
+    State(st): State<AppState>,
+    u: AuthUser,
+    Path(id): Path<String>,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    let _busy = st.media.lock_upload(&id)?;
+    let (meta, offset, data, meta_path) = load_upload(&st, &id, &u).await?;
+    if offset != meta.size {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "incomplete",
+            format!("faltan datos: {offset} de {} bytes", meta.size),
+        ));
+    }
+    let mut f = tokio::fs::File::open(&data)
         .await
         .map_err(ApiError::internal)?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        let n = tokio::io::AsyncReadExt::read(&mut f, &mut buf)
+            .await
+            .map_err(ApiError::internal)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    drop(f);
     let sha = hex::encode(hasher.finalize());
+    if sha != meta.sha256 {
+        let _ = tokio::fs::remove_file(&data).await;
+        let _ = tokio::fs::remove_file(&meta_path).await;
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "hash_mismatch",
+            "el SHA-256 no coincide: el archivo llegó dañado; súbelo de nuevo",
+        ));
+    }
+    check_budget(&st, meta.size).await?;
+    let ext = valid_filename(&meta.filename).unwrap_or("iso");
+    let stored = format!("{id}.{ext}");
+    tokio::fs::rename(&data, st.cfg.media_path.join(&stored))
+        .await
+        .map_err(ApiError::internal)?;
+    let _ = tokio::fs::remove_file(&meta_path).await;
     sqlx::query("INSERT INTO media_images (id, filename, stored_name, size, sha256, created_at) VALUES (?, ?, ?, ?, ?, ?)")
         .bind(&id)
-        .bind(&q.filename)
+        .bind(&meta.filename)
         .bind(&stored)
-        .bind(size as i64)
+        .bind(meta.size as i64)
         .bind(&sha)
         .bind(now())
         .execute(&st.db)
@@ -233,13 +439,26 @@ pub async fn upload_image(
         "success",
         None,
         &uuid::Uuid::new_v4().to_string(),
-        Some(json!({"filename": q.filename, "size": size})),
+        Some(json!({"filename": meta.filename, "size": meta.size})),
     )
     .await;
     Ok((
         StatusCode::CREATED,
-        Json(json!({ "id": id, "filename": q.filename, "size": size, "sha256": sha })),
+        Json(json!({ "id": id, "filename": meta.filename, "size": meta.size, "sha256": sha })),
     ))
+}
+
+/// DELETE /images/uploads/{id} — abandon an upload.
+pub async fn cancel_upload(
+    State(st): State<AppState>,
+    u: AuthUser,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    let _busy = st.media.lock_upload(&id)?;
+    let (_, _, data, meta_path) = load_upload(&st, &id, &u).await?;
+    let _ = tokio::fs::remove_file(&data).await;
+    let _ = tokio::fs::remove_file(&meta_path).await;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn delete_image(

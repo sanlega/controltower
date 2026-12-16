@@ -10,6 +10,8 @@
 | KVM: «Ocupado» | AMT admite una sola sesión KVM por equipo | «Tomar el control» cierra la otra sesión |
 | SOL conecta pero no muestra nada | Ni la BIOS ni el SO escriben en el puerto serie | Activa la redirección de consola serie en la BIOS o un `getty` en el SO |
 | Medio virtual: nivel 3 nunca se activa | El equipo no está leyendo del dispositivo | Usa «Arrancar desde este medio» o selecciónalo en el menú de arranque |
+| Subida de ISO: «Un proxy rechazó la petición por tamaño (HTTP 413)» | Un proxy o túnel delante de la app limita el cuerpo de cada petición por debajo del trozo (50 MB) | Sube el límite del proxy por encima de 64 MB (Cloudflare Tunnel admite 100 MB, así que basta) |
+| Subida de ISO cortada a medias | Red o túnel caído | Elige el mismo archivo otra vez: se reanuda desde el último trozo confirmado (las subidas sin terminar se borran a las 48 h) |
 | Arranque a BIOS no entra | Override no aplicado por el firmware | Mira la auditoría (`boot.*`) y repite; algunos firmwares requieren apagado completo |
 
 Los motivos de cierre de KVM/SOL aparecen en la consola y en «Eventos y auditoría» (`kvm.session.end`).

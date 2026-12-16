@@ -38,3 +38,15 @@ Migraciones en `backend/migrations/` (nunca se edita una aplicada). Antes de apl
 ## Frontend
 
 `frontend/src`: `lib/api.ts` (fetch + CSRF), `hooks/queries.ts` (TanStack Query + WS de eventos que invalida cachés), `features/kvm` (noVNC), `pages/*` (una por sección del menú), `stores/` (Zustand: sesión y preferencias de UI persistidas).
+
+## Subida de imágenes por trozos
+
+Para pasar por túneles que limitan el cuerpo de cada petición (Cloudflare: 100 MB), las ISO/IMG se suben en trozos de 50 MB:
+
+1. `POST /api/v1/images/uploads` `{filename, size, sha256}` → `{upload_id, offset, chunk_size}`. Valida el nombre, el tamaño (múltiplo de 2048/512) y la cuota.
+2. `PUT /api/v1/images/uploads/{id}?offset=N` con el trozo en bruto. El offset debe coincidir con lo ya guardado (si no: 409). Cada trozo se guarda entero o no se guarda.
+3. `GET /api/v1/images/uploads/{id}` → offset actual, para reanudar.
+4. `POST /api/v1/images/uploads/{id}/complete` → el servidor recalcula el SHA-256; si no coincide, descarta la subida (422 `hash_mismatch`).
+5. `DELETE /api/v1/images/uploads/{id}` → cancelar.
+
+El estado vive en disco (`.upload-{id}` + `.upload-{id}.json` en `MEDIA_STORAGE_PATH`), así que sobrevive a reinicios. El navegador calcula el SHA-256 por partes (`hash-wasm`), reintenta los trozos con espera exponencial y guarda el `upload_id` en `localStorage` para reanudar si se vuelve a elegir el mismo archivo.

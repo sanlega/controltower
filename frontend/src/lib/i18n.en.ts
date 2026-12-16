@@ -349,4 +349,10 @@ export const en: Record<string, string> = {
   "Versión AMT": "AMT version",
   Visto: "Seen",
   Volver: "Back",
+  "Un proxy rechazó la petición por tamaño (HTTP 413) antes de llegar al servidor. Si usas un túnel (Cloudflare limita a 100 MB por petición), revisa su límite de cuerpo.":
+    "A proxy rejected the request as too large (HTTP 413) before it reached the server. If you use a tunnel (Cloudflare caps each request at 100 MB), check its body-size limit.",
+  "Calculando SHA-256 {pct}%": "Computing SHA-256 {pct}%",
+  "Verificando…": "Verifying…",
+  "Elige el mismo archivo para reanudar.":
+    "Pick the same file again to resume.",
 };

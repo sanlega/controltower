@@ -64,11 +64,18 @@ pub fn routes() -> Router<AppState> {
         .route("/bulk/boot", post(bulk::boot))
         .route("/bulk/operations", get(bulk::recent))
         .route("/bulk/operations/{id}", get(bulk::get))
+        .route("/images", get(media::list_images))
+        .route("/images/uploads", post(media::start_upload))
         .route(
-            "/images",
-            get(media::list_images)
-                .post(media::upload_image)
-                .layer(DefaultBodyLimit::disable()),
+            "/images/uploads/{id}",
+            get(media::upload_status)
+                .put(media::put_chunk)
+                .delete(media::cancel_upload)
+                .layer(DefaultBodyLimit::max(media::CHUNK_BODY_LIMIT)),
+        )
+        .route(
+            "/images/uploads/{id}/complete",
+            post(media::complete_upload),
         )
         .route("/images/{id}", delete(media::delete_image))
         .route("/audit", get(audit::list))
