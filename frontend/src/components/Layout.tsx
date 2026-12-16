@@ -1,6 +1,7 @@
 import {
   Activity,
   Boxes,
+  CalendarClock,
   Cpu,
   Disc3,
   FolderTree,
@@ -24,6 +25,7 @@ const nav = [
   { to: '/groups', label: 'Grupos', icon: FolderTree },
   { to: '/multi-kvm', label: 'Multi-KVM', icon: LayoutGrid },
   { to: '/bulk', label: 'Energía y arranque', icon: Power },
+  { to: '/tasks', label: 'Tareas programadas', icon: CalendarClock },
   { to: '/media', label: 'Medios virtuales', icon: Disc3 },
   { to: '/inventory', label: 'Inventario', icon: Cpu },
   { to: '/audit', label: 'Eventos y auditoría', icon: ScrollText },

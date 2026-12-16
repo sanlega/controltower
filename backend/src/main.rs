@@ -87,6 +87,7 @@ async fn run(cfg: Config) -> Result<(), String> {
         tracing::warn!(error = %e, "no se pudo importar el dispositivo inicial");
     }
     monitoring::spawn(st.clone());
+    amt_control::scheduler::spawn(st.clone());
 
     let app = router(st).into_make_service_with_connect_info::<SocketAddr>();
     let listener = tokio::net::TcpListener::bind(cfg.bind)

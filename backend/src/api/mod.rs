@@ -105,6 +105,15 @@ pub fn routes() -> Router<AppState> {
             "/notifications/channels/{id}/test",
             post(crate::notify::test),
         )
+        .route(
+            "/tasks",
+            get(crate::scheduler::list).post(crate::scheduler::create),
+        )
+        .route(
+            "/tasks/{id}",
+            patch(crate::scheduler::update).delete(crate::scheduler::delete),
+        )
+        .route("/tasks/{id}/run", post(crate::scheduler::run_now))
         .route("/settings", get(settings))
         .route("/ws/kvm/{sid}", get(ws_kvm))
         .route("/ws/sol/{sid}", get(ws_sol))

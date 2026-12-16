@@ -65,6 +65,10 @@ En **Ajustes → Notificaciones** se añaden canales; cada uno elige qué evento
 
 Los secretos se guardan cifrados (AES-256-GCM) y la API nunca los devuelve. El servidor necesita salida a Internet hacia esos servicios. Los avisos de caída/recuperación salen del sondeo periódico, así que llegan con hasta un intervalo de sondeo de retraso.
 
+## Tareas programadas
+
+**Tareas programadas** repite una operación masiva (encender, Wake-on-LAN, apagar, reiniciar, comprobar estado, inventario) unos días de la semana a una hora. La hora se guarda con la zona horaria del navegador que crea la tarea (p. ej. `Europe/Madrid`) y respeta los cambios de horario. Si el servidor estaba parado y la ejecución llega más de 10 minutos tarde, se omite y queda anotado en la tarea. Los fallos avisan por el evento «Fallos en una tarea programada» de las notificaciones.
+
 ## Copias de seguridad
 
 Para el contenedor y copia el volumen:

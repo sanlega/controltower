@@ -609,3 +609,90 @@ async fn invalid_config_fails_with_clear_error() {
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("ENCRYPTION_KEY"));
 }
+
+#[tokio::test]
+async fn scheduled_tasks_validate_and_run_now() {
+    let s = start().await;
+    let c = Client::login(&s.base).await;
+    let (_, d) = c
+        .send(
+            reqwest::Method::POST,
+            "/devices",
+            Some(json!({"name": "pc-t", "host": "10.250.0.40", "username": "admin", "password": AMT_PW, "wol_mac": "02:00:00:00:00:01"})),
+            true,
+        )
+        .await;
+    let dev = d["id"].as_str().unwrap().to_string();
+    let task = |action: &str, confirm: bool| json!({"name": "Encender oficina", "action": action, "device_ids": [dev], "time": "08:00", "days": [1,2,3,4,5], "tz": "Europe/Madrid", "confirm": confirm});
+    let post = |body: Value| c.send(reqwest::Method::POST, "/tasks", Some(body), true);
+    // Destructive actions need explicit confirmation; bad input is rejected.
+    assert_eq!(
+        post(task("power.off", false)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        post(task("format.disk", true)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let mut bad = task("wol", false);
+    bad["tz"] = json!("Mars/Base");
+    assert_eq!(post(bad).await.0, StatusCode::BAD_REQUEST);
+    let mut bad = task("wol", false);
+    bad["days"] = json!([]);
+    assert_eq!(post(bad).await.0, StatusCode::BAD_REQUEST);
+
+    let (st, t) = post(task("wol", false)).await;
+    assert_eq!(st, StatusCode::CREATED, "{t}");
+    let id = t["id"].as_str().unwrap().to_string();
+    assert!(t["next_run"].as_str().is_some(), "{t}");
+    let (st, r) = c
+        .send(
+            reqwest::Method::POST,
+            &format!("/tasks/{id}/run"),
+            Some(json!({})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    let op = r["operation_id"].as_str().unwrap().to_string();
+    // The bulk operation completes and the task reports it.
+    let mut done = false;
+    for _ in 0..50 {
+        let (_, b) = c
+            .send(
+                reqwest::Method::GET,
+                &format!("/bulk/operations/{op}"),
+                None,
+                false,
+            )
+            .await;
+        if b["status"] == "completed" {
+            assert_eq!(b["succeeded"], 1, "{b}");
+            done = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert!(done);
+    let (_, l) = c.send(reqwest::Method::GET, "/tasks", None, false).await;
+    assert_eq!(l[0]["last_operation_id"], op.as_str(), "{l}");
+    assert_eq!(l[0]["last_result"]["succeeded"], 1, "{l}");
+
+    // Disable: no next run.
+    let mut upd = task("wol", false);
+    upd["enabled"] = json!(false);
+    let (st, t) = c
+        .send(
+            reqwest::Method::PATCH,
+            &format!("/tasks/{id}"),
+            Some(upd),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{t}");
+    assert!(t["next_run"].is_null());
+    let (st, _) = c
+        .send(reqwest::Method::DELETE, &format!("/tasks/{id}"), None, true)
+        .await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+}

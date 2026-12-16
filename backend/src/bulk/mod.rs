@@ -17,7 +17,7 @@ use crate::db::now;
 use crate::devices::ops;
 use crate::error::{ApiError, ApiResult};
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct Target {
     #[serde(default)]
     pub device_ids: Vec<String>,
@@ -27,7 +27,7 @@ pub struct Target {
 }
 
 #[derive(Debug, Clone)]
-enum Op {
+pub enum Op {
     Power(PowerAction),
     Boot(BootTarget),
     Status,
@@ -36,7 +36,19 @@ enum Op {
 }
 
 impl Op {
-    fn name(&self) -> String {
+    /// Inverse of `name()`: "power.on", "boot.pxe", "status", "inventory", "wol".
+    pub fn parse(s: &str) -> Option<Op> {
+        let q = |x: &str| Value::String(x.to_string());
+        match s.split_once('.') {
+            Some(("power", a)) => serde_json::from_value(q(a)).ok().map(Op::Power),
+            Some(("boot", t)) => serde_json::from_value(q(t)).ok().map(Op::Boot),
+            None if s == "status" => Some(Op::Status),
+            None if s == "inventory" => Some(Op::Inventory),
+            None if s == "wol" => Some(Op::Wol),
+            _ => None,
+        }
+    }
+    pub fn name(&self) -> String {
         let v = |x: Value| x.as_str().unwrap_or("?").to_string();
         match self {
             Op::Power(a) => format!("power.{}", v(serde_json::to_value(a).unwrap())),
@@ -46,7 +58,7 @@ impl Op {
             Op::Wol => "wol".into(),
         }
     }
-    fn destructive(&self) -> bool {
+    pub fn destructive(&self) -> bool {
         match self {
             Op::Power(a) => a.is_destructive(),
             Op::Boot(t) => *t != BootTarget::Normal,
@@ -90,13 +102,26 @@ async fn start(st: AppState, u: AuthUser, t: Target, op: Op) -> ApiResult<Json<V
             "operación destructiva: envía confirm=true",
         ));
     }
+    let id = run(st, u.username, t, op, None).await?;
+    Ok(Json(json!({ "operation_id": id })))
+}
+
+/// Starts a bulk operation in the background and returns its id. `task` names the
+/// scheduled task that launched it (failures then notify `task_failed`).
+pub async fn run(
+    st: AppState,
+    username: String,
+    t: Target,
+    op: Op,
+    task: Option<String>,
+) -> ApiResult<String> {
     let devices = resolve(&st, &t).await?;
     let id = uuid::Uuid::new_v4().to_string();
     let name = op.name();
     let mut tx = st.db.begin().await?;
     sqlx::query("INSERT INTO bulk_operations (id, username, operation, params, status, total, created_at) VALUES (?, ?, ?, ?, 'running', ?, ?)")
         .bind(&id)
-        .bind(&u.username)
+        .bind(&username)
         .bind(&name)
         .bind(json!({ "group_id": t.group_id }).to_string())
         .bind(devices.len() as i64)
@@ -114,13 +139,13 @@ async fn start(st: AppState, u: AuthUser, t: Target, op: Op) -> ApiResult<Json<V
     tx.commit().await?;
     audit::record(
         &st.db,
-        Some(&u.username),
+        Some(&username),
         None,
         &format!("bulk.{name}"),
         "accepted",
         None,
         &id,
-        Some(json!({ "devices": devices.len() })),
+        Some(json!({ "devices": devices.len(), "task": task })),
     )
     .await;
 
@@ -134,7 +159,7 @@ async fn start(st: AppState, u: AuthUser, t: Target, op: Op) -> ApiResult<Json<V
                 sem.clone(),
                 op.clone(),
                 op_id.clone(),
-                u.username.clone(),
+                username.clone(),
             );
             set.spawn(async move {
                 let _p = sem.acquire_owned().await;
@@ -188,10 +213,20 @@ async fn start(st: AppState, u: AuthUser, t: Target, op: Op) -> ApiResult<Json<V
         .await
         .unwrap_or_default();
         if !failed.is_empty() {
+            let (event, title) = match &task {
+                Some(t) => (
+                    "task_failed",
+                    format!("Tarea «{t}» ({op_name}): {} fallo(s)", failed.len()),
+                ),
+                None => (
+                    "bulk_failed",
+                    format!("Operación masiva «{op_name}»: {} fallo(s)", failed.len()),
+                ),
+            };
             crate::notify::notify(
                 &st2,
-                "bulk_failed",
-                format!("Operación masiva «{op_name}»: {} fallo(s)", failed.len()),
+                event,
+                title,
                 format!("Fallaron: {}", failed.join(", ")),
             );
         }
@@ -201,7 +236,7 @@ async fn start(st: AppState, u: AuthUser, t: Target, op: Op) -> ApiResult<Json<V
             status: "completed".into(),
         });
     });
-    Ok(Json(json!({ "operation_id": id })))
+    Ok(id)
 }
 
 #[derive(Deserialize)]

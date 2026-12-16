@@ -15,5 +15,6 @@ pub mod media;
 pub mod monitoring;
 pub mod notify;
 pub mod redirection;
+pub mod scheduler;
 pub mod security;
 pub mod sessions;

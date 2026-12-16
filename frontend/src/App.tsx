@@ -16,6 +16,7 @@ import { MediaPage } from '@/pages/Media'
 import { MultiKvmPage } from '@/pages/MultiKvm'
 import { SettingsPage } from '@/pages/Settings'
 import { SolPage } from '@/pages/Sol'
+import { TasksPage } from '@/pages/Tasks'
 import { useLang } from '@/lib/i18n'
 import { useAuth } from '@/stores/auth'
 
@@ -59,6 +60,7 @@ export function App() {
             <Route path="/groups" element={<GroupsPage />} />
             <Route path="/multi-kvm" element={<MultiKvmPage />} />
             <Route path="/bulk" element={<BulkPage />} />
+            <Route path="/tasks" element={<TasksPage />} />
             <Route path="/media" element={<MediaPage />} />
             <Route path="/inventory" element={<InventoryPage />} />
             <Route path="/audit" element={<AuditPage />} />
