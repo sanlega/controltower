@@ -50,6 +50,13 @@ async fn store_status(
     let actions = power
         .map(|p| serde_json::to_string(&p.available).unwrap_or_default())
         .unwrap_or_else(|| "[]".into());
+    let prev: Option<(String, String)> =
+        sqlx::query_as("SELECT amt_state, power_state FROM device_status WHERE device_id = ?")
+            .bind(id)
+            .fetch_optional(&st.db)
+            .await
+            .ok()
+            .flatten();
     let r = sqlx::query(
         "INSERT INTO device_status (device_id, amt_state, power_state, available_actions, error_message, latency_ms, last_poll_at, last_ok_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, CASE WHEN ?8 THEN ?7 END)
@@ -82,6 +89,7 @@ async fn store_status(
         {
             tracing::warn!(error = %e, "no se pudo guardar el historial de estado");
         }
+        crate::notify::on_status_change(st, id, prev, amt_state, power_state).await;
     }
     match r {
         Ok(_) => {

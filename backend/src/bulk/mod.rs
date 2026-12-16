@@ -125,7 +125,7 @@ async fn start(st: AppState, u: AuthUser, t: Target, op: Op) -> ApiResult<Json<V
     .await;
 
     let sem = Arc::new(Semaphore::new(st.cfg.max_concurrent_polls));
-    let (st2, op_id) = (st.clone(), id.clone());
+    let (st2, op_id, op_name) = (st.clone(), id.clone(), name.clone());
     tokio::spawn(async move {
         let mut set = tokio::task::JoinSet::new();
         for (did, _) in devices {
@@ -179,6 +179,22 @@ async fn start(st: AppState, u: AuthUser, t: Target, op: Op) -> ApiResult<Json<V
         .execute(&st2.db)
         .await
         .ok();
+        let failed: Vec<String> = sqlx::query_scalar(
+            "SELECT device_name FROM bulk_operation_results
+             WHERE operation_id = ? AND status = 'failure' ORDER BY device_name",
+        )
+        .bind(&op_id)
+        .fetch_all(&st2.db)
+        .await
+        .unwrap_or_default();
+        if !failed.is_empty() {
+            crate::notify::notify(
+                &st2,
+                "bulk_failed",
+                format!("Operación masiva «{op_name}»: {} fallo(s)", failed.len()),
+                format!("Fallaron: {}", failed.join(", ")),
+            );
+        }
         st2.emit(Event::Bulk {
             operation_id: op_id,
             device_id: None,

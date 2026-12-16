@@ -53,6 +53,18 @@ Con la red *bridge* por defecto de Docker los broadcasts **no salen a la LAN**. 
 
 Además, el equipo debe tener Wake-on-LAN activado en la BIOS (en HP: «S5 Wake on LAN») y estar conectado por cable.
 
+## Notificaciones
+
+En **Ajustes → Notificaciones** se añaden canales; cada uno elige qué eventos recibe (equipo deja de responder / vuelve, cambio de energía, fallos en operaciones masivas o tareas programadas). "Probar" envía un mensaje de prueba.
+
+| Tipo | Destino | Secreto |
+|---|---|---|
+| ntfy | URL del tema, p. ej. `https://ntfy.sh/mi-tema-largo-y-dificil` (o tu servidor ntfy) | token de acceso opcional |
+| Telegram | `chat_id` (habla con el bot y mira `getUpdates`) | token del bot (obligatorio) |
+| Webhook | URL que recibe `POST {event, title, message, at}` en JSON | token opcional, se envía como `Authorization: Bearer` |
+
+Los secretos se guardan cifrados (AES-256-GCM) y la API nunca los devuelve. El servidor necesita salida a Internet hacia esos servicios. Los avisos de caída/recuperación salen del sondeo periódico, así que llegan con hasta un intervalo de sondeo de retraso.
+
 ## Copias de seguridad
 
 Para el contenedor y copia el volumen:

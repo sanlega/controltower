@@ -405,4 +405,39 @@ export const en: Record<string, string> = {
   "Aún no hay muestras: se guarda una por cada sondeo.":
     "No samples yet: one is stored on every poll.",
   "Cambios de estado": "State changes",
+  "URL del tema": "Topic URL",
+  "Por ejemplo https://ntfy.sh/mi-tema-secreto":
+    "For example https://ntfy.sh/my-secret-topic",
+  chat_id: "chat_id",
+  "Tu id de usuario o el de un grupo donde esté el bot.":
+    "Your user id, or that of a group the bot is in.",
+  URL: "URL",
+  "Recibe un POST JSON {event, title, message, at}.":
+    "Receives a JSON POST {event, title, message, at}.",
+  "Token del bot": "Bot token",
+  "Token de acceso (opcional, Bearer)": "Access token (optional, Bearer)",
+  "Editar canal": "Edit channel",
+  "Nuevo canal de notificación": "New notification channel",
+  Tipo: "Type",
+  "Mi móvil": "My phone",
+  "Vacío = mantener el actual. Se guarda cifrado.":
+    "Empty = keep the current one. Stored encrypted.",
+  "Se guarda cifrado y nunca se muestra.": "Stored encrypted and never shown.",
+  "Avisar cuando…": "Notify when…",
+  "Notificación de prueba enviada a {name}": "Test notification sent to {name}",
+  "Dejarás de recibir avisos en este canal.":
+    "You will stop receiving alerts on this channel.",
+  Notificaciones: "Notifications",
+  "Añadir canal": "Add channel",
+  "Sin canales. Añade ntfy, Telegram o un webhook para recibir avisos cuando un equipo cae o falla una operación.":
+    "No channels. Add ntfy, Telegram or a webhook to get alerts when a machine goes down or an operation fails.",
+  "{n} evento(s)": "{n} event(s)",
+  Activo: "Active",
+  "Enviar prueba": "Send test",
+  Probar: "Test",
+  "Un equipo deja de responder (AMT)": "A machine stops responding (AMT)",
+  "Un equipo vuelve a responder": "A machine responds again",
+  "Cambio de energía (encendido/apagado)": "Power change (on/off)",
+  "Fallos en una operación masiva": "Failures in a bulk operation",
+  "Fallos en una tarea programada": "Failures in a scheduled task",
 };

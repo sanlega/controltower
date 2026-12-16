@@ -13,6 +13,7 @@ pub mod devices;
 pub mod error;
 pub mod media;
 pub mod monitoring;
+pub mod notify;
 pub mod redirection;
 pub mod security;
 pub mod sessions;

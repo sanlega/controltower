@@ -6,6 +6,7 @@ import { api } from '@/lib/api'
 import { formatBytes } from '@/lib/utils'
 import { useAuth } from '@/stores/auth'
 import { t } from '@/lib/i18n'
+import { NotificationsCard } from '@/features/notify/NotificationsCard'
 
 export function SettingsPage() {
   const s = useSettings().data as
@@ -63,6 +64,7 @@ export function SettingsPage() {
     <div>
       <PageHeader title={t('Configuración')} subtitle={t('Los parámetros del servidor se cambian con variables de entorno (ver docs/deployment.md).')} />
       <div className="grid gap-4 p-6 lg:grid-cols-2">
+        <NotificationsCard />
         <Card>
           <CardHeader title={t('Servidor')} />
           <div className="px-4 py-2">

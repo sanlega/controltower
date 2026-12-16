@@ -506,6 +506,100 @@ async fn status_history_shape_and_validation() {
 }
 
 #[tokio::test]
+async fn notification_webhook_test_and_secret_handling() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let s = start().await;
+    let c = Client::login(&s.base).await;
+    // Minimal HTTP receiver: capture one request, answer 200.
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let hook = format!("http://{}/hook", l.local_addr().unwrap());
+    let got = tokio::spawn(async move {
+        let (mut sock, _) = l.accept().await.unwrap();
+        let mut buf = vec![0u8; 8192];
+        let mut req = Vec::new();
+        loop {
+            let n = sock.read(&mut buf).await.unwrap();
+            req.extend_from_slice(&buf[..n]);
+            let txt = String::from_utf8_lossy(&req);
+            if let Some(h) = txt.find("\r\n\r\n") {
+                let len = txt[..h]
+                    .lines()
+                    .find_map(|l| {
+                        l.to_ascii_lowercase()
+                            .strip_prefix("content-length:")
+                            .map(|v| v.trim().parse::<usize>().unwrap())
+                    })
+                    .unwrap_or(0);
+                if req.len() >= h + 4 + len {
+                    break;
+                }
+            }
+        }
+        sock.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n")
+            .await
+            .unwrap();
+        String::from_utf8_lossy(&req).to_string()
+    });
+
+    let (st, _) = c
+        .send(
+            reqwest::Method::POST,
+            "/notifications/channels",
+            Some(json!({"kind": "sms", "name": "x", "target": hook})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, _) = c
+        .send(
+            reqwest::Method::POST,
+            "/notifications/channels",
+            Some(json!({"kind": "telegram", "name": "tg", "target": "123"})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "telegram needs a bot token");
+
+    let (st, ch) = c
+        .send(
+            reqwest::Method::POST,
+            "/notifications/channels",
+            Some(json!({"kind": "webhook", "name": "hook", "target": hook, "secret": "s3cr3t-token", "events": ["device_down"]})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED, "{ch}");
+    assert_eq!(ch["has_secret"], true);
+    let id = ch["id"].as_str().unwrap().to_string();
+    let (st, b) = c
+        .send(
+            reqwest::Method::POST,
+            &format!("/notifications/channels/{id}/test"),
+            Some(json!({})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{b}");
+    let req = got.await.unwrap();
+    assert!(req.starts_with("POST /hook "), "{req}");
+    assert!(
+        req.to_ascii_lowercase()
+            .contains("authorization: bearer s3cr3t-token")
+    );
+    assert!(req.contains("Notificación de prueba"));
+
+    let (_, list) = c
+        .send(reqwest::Method::GET, "/notifications/channels", None, false)
+        .await;
+    assert!(
+        !list.to_string().contains("s3cr3t-token"),
+        "secret must never be returned"
+    );
+    let (_, audit) = c.send(reqwest::Method::GET, "/audit", None, false).await;
+    assert!(!audit.to_string().contains("s3cr3t-token"));
+}
+
+#[tokio::test]
 async fn invalid_config_fails_with_clear_error() {
     let dir = temp_dir();
     let out = base_cmd(&dir, free_port())

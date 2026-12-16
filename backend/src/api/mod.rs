@@ -93,6 +93,18 @@ pub fn routes() -> Router<AppState> {
         )
         .route("/images/{id}", delete(media::delete_image))
         .route("/audit", get(audit::list))
+        .route(
+            "/notifications/channels",
+            get(crate::notify::list).post(crate::notify::create),
+        )
+        .route(
+            "/notifications/channels/{id}",
+            patch(crate::notify::update).delete(crate::notify::delete),
+        )
+        .route(
+            "/notifications/channels/{id}/test",
+            post(crate::notify::test),
+        )
         .route("/settings", get(settings))
         .route("/ws/kvm/{sid}", get(ws_kvm))
         .route("/ws/sol/{sid}", get(ws_sol))
