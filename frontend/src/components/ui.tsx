@@ -2,6 +2,7 @@ import { Loader2, X } from 'lucide-react'
 import { useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
 import { create } from 'zustand'
 import { cn } from '@/lib/utils'
+import { t } from '@/lib/i18n'
 
 // Small shadcn-style primitives, hand-written to keep the bundle lean.
 
@@ -164,7 +165,7 @@ export function Dialog({
       >
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <h2 className="font-semibold">{title}</h2>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Cerrar">
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('Cerrar')}>
             <X className="h-4 w-4" />
           </Button>
         </div>
@@ -207,10 +208,10 @@ export function ConfirmHost() {
       footer={
         <>
           <Button variant="ghost" onClick={() => done(false)}>
-            Cancelar
+            {t('Cancelar')}
           </Button>
           <Button variant={req?.danger ? 'danger' : 'primary'} onClick={() => done(true)} autoFocus>
-            {req?.confirmLabel ?? 'Confirmar'}
+            {req?.confirmLabel ?? t('Confirmar')}
           </Button>
         </>
       }

@@ -5,6 +5,7 @@ import { useSettings } from '@/hooks/queries'
 import { api } from '@/lib/api'
 import { formatBytes } from '@/lib/utils'
 import { useAuth } from '@/stores/auth'
+import { t } from '@/lib/i18n'
 
 export function SettingsPage() {
   const s = useSettings().data as
@@ -29,12 +30,12 @@ export function SettingsPage() {
   const [busy, setBusy] = useState(false)
 
   const change = async () => {
-    if (next !== rep) return setError(new Error('Las contraseñas nuevas no coinciden'))
+    if (next !== rep) return setError(new Error(t('Las contraseñas nuevas no coinciden')))
     setBusy(true)
     setError(null)
     try {
       await api.post('/auth/change-password', { current_password: cur, new_password: next })
-      toast.ok('Contraseña cambiada. Vuelve a iniciar sesión.')
+      toast.ok(t('Contraseña cambiada. Vuelve a iniciar sesión.'))
       clear()
     } catch (e) {
       setError(e)
@@ -45,25 +46,25 @@ export function SettingsPage() {
 
   const rows: [string, React.ReactNode][] = s
     ? [
-        ['Versión', s.version],
-        ['Redes AMT permitidas', s.allowed_cidrs.join(', ')],
-        ['Puertos AMT permitidos', s.allowed_ports.join(', ')],
-        ['Intervalo de sondeo', `${s.poll_interval_seconds} s`],
-        ['Sondeos simultáneos', s.max_concurrent_polls],
-        ['Máx. sesiones KVM', s.kvm_max_sessions],
-        ['Cierre KVM por inactividad', `${Math.round(s.kvm_idle_timeout_seconds / 60)} min`],
-        ['Duración de sesión web', `${s.session_ttl_hours} h`],
-        ['Cookies seguras (HTTPS)', s.secure_cookies ? 'Sí' : 'No'],
-        ['Espacio para imágenes', formatBytes(s.media_max_bytes)],
+        [t('Versión'), s.version],
+        [t('Redes AMT permitidas'), s.allowed_cidrs.join(', ')],
+        [t('Puertos AMT permitidos'), s.allowed_ports.join(', ')],
+        [t('Intervalo de sondeo'), `${s.poll_interval_seconds} s`],
+        [t('Sondeos simultáneos'), s.max_concurrent_polls],
+        [t('Máx. sesiones KVM'), s.kvm_max_sessions],
+        [t('Cierre KVM por inactividad'), `${Math.round(s.kvm_idle_timeout_seconds / 60)} min`],
+        [t('Duración de sesión web'), `${s.session_ttl_hours} h`],
+        [t('Cookies seguras (HTTPS)'), s.secure_cookies ? t('Sí') : t('No')],
+        [t('Espacio para imágenes'), formatBytes(s.media_max_bytes)],
       ]
     : []
 
   return (
     <div>
-      <PageHeader title="Configuración" subtitle="Los parámetros del servidor se cambian con variables de entorno (ver docs/deployment.md)." />
+      <PageHeader title={t('Configuración')} subtitle={t('Los parámetros del servidor se cambian con variables de entorno (ver docs/deployment.md).')} />
       <div className="grid gap-4 p-6 lg:grid-cols-2">
         <Card>
-          <CardHeader title="Servidor" />
+          <CardHeader title={t('Servidor')} />
           <div className="px-4 py-2">
             {rows.map(([k, v]) => (
               <div key={k} className="flex justify-between gap-4 py-1 text-sm">
@@ -74,20 +75,20 @@ export function SettingsPage() {
           </div>
         </Card>
         <Card>
-          <CardHeader title="Cambiar contraseña de administrador" />
+          <CardHeader title={t('Cambiar contraseña de administrador')} />
           <div className="space-y-3 p-4">
-            <Field label="Contraseña actual">
+            <Field label={t('Contraseña actual')}>
               <Input type="password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} />
             </Field>
-            <Field label="Nueva contraseña" hint="Mínimo 10 caracteres.">
+            <Field label={t('Nueva contraseña')} hint={t('Mínimo 10 caracteres.')}>
               <Input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
             </Field>
-            <Field label="Repite la nueva contraseña">
+            <Field label={t('Repite la nueva contraseña')}>
               <Input type="password" autoComplete="new-password" value={rep} onChange={(e) => setRep(e.target.value)} />
             </Field>
             <ErrorBox error={error} />
             <Button variant="primary" loading={busy} disabled={!cur || next.length < 10} onClick={change}>
-              Cambiar contraseña
+              {t('Cambiar contraseña')}
             </Button>
           </div>
         </Card>

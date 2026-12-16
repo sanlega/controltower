@@ -4,6 +4,7 @@ import { Button } from '@/components/ui'
 import { bootAction, powerAction } from '@/hooks/queries'
 import type { BootTarget, Device, PowerAction } from '@/lib/types'
 import { ACTION_LABEL, BOOT_LABEL } from '@/lib/utils'
+import { t } from '@/lib/i18n'
 
 function Menu({ label, icon, children, size = 'sm' }: { label: string; icon: React.ReactNode; children: (close: () => void) => React.ReactNode; size?: 'sm' | 'md' }) {
   const [open, setOpen] = useState(false)
@@ -48,7 +49,7 @@ export function PowerMenu({ device, size }: { device: Device; size?: 'sm' | 'md'
   const avail = new Set(device.status.available_actions)
   const online = device.status.amt_state === 'online'
   return (
-    <Menu label="Energía" icon={<Power className="h-3.5 w-3.5" />} size={size}>
+    <Menu label={t('Energía')} icon={<Power className="h-3.5 w-3.5" />} size={size}>
       {(close) =>
         ALL_ACTIONS.map((a) => (
           <Item
@@ -78,18 +79,18 @@ export function BootMenu({ device, size }: { device: Device; size?: 'sm' | 'md' 
   }
   const online = device.status.amt_state === 'online'
   return (
-    <Menu label="Arranque" icon={<Rocket className="h-3.5 w-3.5" />} size={size}>
+    <Menu label={t('Arranque')} icon={<Rocket className="h-3.5 w-3.5" />} size={size}>
       {(close) =>
-        (['bios', 'pxe', 'hard_drive', 'optical', 'normal'] as BootTarget[]).map((t) => (
+        (['bios', 'pxe', 'hard_drive', 'optical', 'normal'] as BootTarget[]).map((target) => (
           <Item
-            key={t}
-            disabled={!online || !ok[t]}
+            key={target}
+            disabled={!online || !ok[target]}
             onClick={() => {
               close()
-              bootAction(device, t)
+              bootAction(device, target)
             }}
           >
-            {BOOT_LABEL[t]}
+            {BOOT_LABEL[target]}
           </Item>
         ))
       }

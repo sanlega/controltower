@@ -3,18 +3,19 @@ import { useEffect, useRef, useState } from 'react'
 import type RFB from '@novnc/novnc'
 import { Button } from '@/components/ui'
 import type { KeyboardLayout } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, tr } from '@/lib/utils'
 import { sendKey } from './keys'
 import { useKvm, type KvmState } from './KvmView'
+import { t } from '@/lib/i18n'
 
-export const STATE_LABEL: Record<KvmState, string> = {
+export const STATE_LABEL: Record<KvmState, string> = tr({
   starting: 'Creando sesión…',
   connecting: 'Conectando con AMT…',
   connected: 'Conectado',
   disconnected: 'Desconectado',
   error: 'Error',
   busy: 'Ocupado',
-}
+})
 
 /** The screen plus state overlays. Toolbars are rendered by the parent via the returned handle. */
 export function KvmConsole({
@@ -76,12 +77,12 @@ export function KvmConsole({
           {message && <div className={cn('max-w-md text-muted', compact ? 'text-[11px]' : 'text-sm')}>{message}</div>}
           {(state === 'error' || state === 'disconnected') && (
             <Button size="sm" onClick={() => reconnect(false)}>
-              <RotateCw className="h-3.5 w-3.5" /> Reconectar
+              <RotateCw className="h-3.5 w-3.5" /> {t('Reconectar')}
             </Button>
           )}
           {state === 'busy' && (
             <Button size="sm" variant="primary" onClick={() => reconnect(true)}>
-              Tomar el control
+              {t('Tomar el control')}
             </Button>
           )}
         </div>
@@ -99,14 +100,14 @@ export function KeyButtons({ get, small }: { get: () => RFB | null; small?: bool
   return (
     <div className="relative flex items-center gap-1">
       {FKEYS.map((k) => (
-        <Button key={k} size={size} variant="ghost" className="px-1.5 font-mono" onClick={() => sendKey(get(), k)} title={`Enviar ${k}`}>
+        <Button key={k} size={size} variant="ghost" className="px-1.5 font-mono" onClick={() => sendKey(get(), k)} title={t('Enviar {key}', { key: k })}>
           {k}
         </Button>
       ))}
-      <Button size={size} variant="ghost" onClick={() => get()?.sendCtrlAltDel()} title="Enviar Ctrl+Alt+Supr">
-        Ctrl+Alt+Supr
+      <Button size={size} variant="ghost" onClick={() => get()?.sendCtrlAltDel()} title={t('Enviar Ctrl+Alt+Supr')}>
+        {t('Ctrl+Alt+Supr')}
       </Button>
-      <Button size="sm" variant="ghost" onClick={() => setOpen((o) => !o)} title="Más teclas">
+      <Button size="sm" variant="ghost" onClick={() => setOpen((o) => !o)} title={t('Más teclas')}>
         <Keyboard className="h-3.5 w-3.5" />
       </Button>
       {open && (

@@ -16,6 +16,7 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { useOverview, useSessions } from '@/hooks/queries'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { LANGS, t, useLang } from '@/lib/i18n'
 import { useAuth } from '@/stores/auth'
 
 const nav = [
@@ -58,20 +59,21 @@ export function Layout() {
               }
             >
               <n.icon className="h-4 w-4" />
-              {n.label}
+              {t(n.label)}
             </NavLink>
           ))}
         </nav>
         <div className="space-y-1.5 border-t border-line px-4 py-3 text-xs text-muted">
           <div className="flex items-center gap-1.5">
-            <Boxes className="h-3.5 w-3.5" /> {ov.data?.total ?? '–'} equipos · {ov.data?.powered_on ?? '–'} encendidos
+            <Boxes className="h-3.5 w-3.5" /> {t('{total} equipos · {on} encendidos', { total: ov.data?.total ?? '–', on: ov.data?.powered_on ?? '–' })}
           </div>
           <div className="flex items-center gap-1.5">
-            <Activity className="h-3.5 w-3.5" /> {sessions.data?.length ?? 0} sesiones remotas
+            <Activity className="h-3.5 w-3.5" /> {t('{n} sesiones remotas', { n: sessions.data?.length ?? 0 })}
           </div>
           <div className="flex items-center justify-between pt-1">
             <span className="truncate text-fg/80">{username}</span>
-            <button onClick={logout} className="cursor-pointer text-muted hover:text-fg" title="Cerrar sesión">
+            <LangSwitch />
+            <button onClick={logout} className="cursor-pointer text-muted hover:text-fg" title={t('Cerrar sesión')}>
               <LogOut className="h-4 w-4" />
             </button>
           </div>
@@ -81,6 +83,24 @@ export function Layout() {
         <Outlet />
       </main>
     </div>
+  )
+}
+
+export function LangSwitch() {
+  const { lang, setLang } = useLang()
+  return (
+    <select
+      value={lang}
+      onChange={(e) => setLang(e.target.value as typeof lang)}
+      className="ml-auto mr-2 cursor-pointer rounded border border-line bg-bg px-1 py-0.5 text-[11px] text-muted"
+      aria-label="Language"
+    >
+      {LANGS.map((l) => (
+        <option key={l.id} value={l.id}>
+          {l.label}
+        </option>
+      ))}
+    </select>
   )
 }
 

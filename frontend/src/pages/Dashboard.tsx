@@ -11,6 +11,7 @@ import type { Device } from '@/lib/types'
 import { cn, timeAgo } from '@/lib/utils'
 import { useUi } from '@/stores/ui'
 import { BulkBar } from './Bulk'
+import { t } from '@/lib/i18n'
 
 function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
   return (
@@ -56,37 +57,37 @@ export function DashboardPage() {
   return (
     <div>
       <PageHeader
-        title="Panel"
-        subtitle={ov?.last_update ? `Última actualización ${timeAgo(ov.last_update)}` : undefined}
+        title={t('Panel')}
+        subtitle={ov?.last_update ? t('Última actualización {when}', { when: timeAgo(ov.last_update) }) : undefined}
         actions={
           <>
-            <Button onClick={() => devices.refetch()} variant="ghost" size="icon" title="Refrescar">
+            <Button onClick={() => devices.refetch()} variant="ghost" size="icon" title={t('Refrescar')}>
               <RefreshCw className={cn('h-4 w-4', devices.isFetching && 'animate-spin')} />
             </Button>
             <Button variant="primary" onClick={() => setAdding(true)}>
-              <Plus className="h-4 w-4" /> Añadir equipo
+              <Plus className="h-4 w-4" /> {t('Añadir equipo')}
             </Button>
           </>
         }
       />
       <div className="space-y-4 p-6">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
-          <Stat label="Equipos" value={ov?.total ?? '–'} />
-          <Stat label="Encendidos" value={ov?.powered_on ?? '–'} tone="text-emerald-300" />
-          <Stat label="Apagados" value={ov?.powered_off ?? '–'} />
-          <Stat label="Suspendidos" value={ov?.sleeping ?? '–'} tone="text-sky-300" />
-          <Stat label="AMT inaccesible" value={ov?.amt_unreachable ?? '–'} tone={ov?.amt_unreachable ? 'text-amber-300' : ''} />
-          <Stat label="Errores de credenciales" value={ov?.auth_errors ?? '–'} tone={ov?.auth_errors ? 'text-red-300' : ''} />
-          <Stat label="Sesiones KVM" value={ov ? `${ov.kvm_sessions}/${ov.kvm_max_sessions}` : '–'} tone="text-cyan-300" />
+          <Stat label={t('Equipos')} value={ov?.total ?? '–'} />
+          <Stat label={t('Encendidos')} value={ov?.powered_on ?? '–'} tone="text-emerald-300" />
+          <Stat label={t('Apagados')} value={ov?.powered_off ?? '–'} />
+          <Stat label={t('Suspendidos')} value={ov?.sleeping ?? '–'} tone="text-sky-300" />
+          <Stat label={t('AMT inaccesible')} value={ov?.amt_unreachable ?? '–'} tone={ov?.amt_unreachable ? 'text-amber-300' : ''} />
+          <Stat label={t('Errores de credenciales')} value={ov?.auth_errors ?? '–'} tone={ov?.auth_errors ? 'text-red-300' : ''} />
+          <Stat label={t('Sesiones KVM')} value={ov ? `${ov.kvm_sessions}/${ov.kvm_max_sessions}` : '–'} tone="text-cyan-300" />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-64">
             <Search className="absolute top-2.5 left-2.5 h-4 w-4 text-muted" />
-            <Input className="pl-8" placeholder="Buscar nombre, IP, etiqueta…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Input className="pl-8" placeholder={t('Buscar nombre, IP, etiqueta…')} value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           <Select value={group} onChange={(e) => setGroup(e.target.value)}>
-            <option value="">Todos los grupos</option>
+            <option value="">{t('Todos los grupos')}</option>
             {groups.data?.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.name}
@@ -94,10 +95,10 @@ export function DashboardPage() {
             ))}
           </Select>
           <Select value={state} onChange={(e) => setState(e.target.value)}>
-            <option value="">Cualquier estado</option>
-            <option value="on">Encendidos</option>
-            <option value="off">Apagados</option>
-            <option value="error">Con error AMT</option>
+            <option value="">{t('Cualquier estado')}</option>
+            <option value="on">{t('Encendidos')}</option>
+            <option value="off">{t('Apagados')}</option>
+            <option value="error">{t('Con error AMT')}</option>
           </Select>
           <label className="ml-2 flex items-center gap-1.5 text-sm text-muted">
             <input
@@ -105,13 +106,13 @@ export function DashboardPage() {
               checked={allSelected}
               onChange={() => setSelected(allSelected ? new Set() : new Set(list.map((d) => d.id)))}
             />
-            Seleccionar todos
+            {t('Seleccionar todos')}
           </label>
           <div className="ml-auto flex rounded-md border border-line">
-            <Button variant={dashboardView === 'cards' ? 'secondary' : 'ghost'} size="icon" onClick={() => setDashboardView('cards')} title="Tarjetas">
+            <Button variant={dashboardView === 'cards' ? 'secondary' : 'ghost'} size="icon" onClick={() => setDashboardView('cards')} title={t('Tarjetas')}>
               <LayoutGrid className="h-4 w-4" />
             </Button>
-            <Button variant={dashboardView === 'table' ? 'secondary' : 'ghost'} size="icon" onClick={() => setDashboardView('table')} title="Tabla">
+            <Button variant={dashboardView === 'table' ? 'secondary' : 'ghost'} size="icon" onClick={() => setDashboardView('table')} title={t('Tabla')}>
               <List className="h-4 w-4" />
             </Button>
           </div>
@@ -124,7 +125,7 @@ export function DashboardPage() {
           <Spinner />
         ) : list.length === 0 ? (
           <Card>
-            <Empty>{devices.data?.length ? 'Ningún equipo coincide con el filtro.' : 'Aún no hay equipos. Añade el primero.'}</Empty>
+            <Empty>{devices.data?.length ? t('Ningún equipo coincide con el filtro.') : t('Aún no hay equipos. Añade el primero.')}</Empty>
           </Card>
         ) : dashboardView === 'cards' ? (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
@@ -146,10 +147,10 @@ function ConsoleButtons({ d }: { d: Device }) {
   const online = d.status.amt_state === 'online'
   return (
     <>
-      <Button size="sm" variant="outline" disabled={!online} onClick={() => nav(`/kvm/${d.id}`)} title="Abrir KVM">
+      <Button size="sm" variant="outline" disabled={!online} onClick={() => nav(`/kvm/${d.id}`)} title={t('Abrir KVM')}>
         <Monitor className="h-3.5 w-3.5" /> KVM
       </Button>
-      <Button size="sm" variant="ghost" disabled={!online} onClick={() => nav(`/sol/${d.id}`)} title="Consola serie (SOL)">
+      <Button size="sm" variant="ghost" disabled={!online} onClick={() => nav(`/sol/${d.id}`)} title={t('Consola serie (SOL)')}>
         <Terminal className="h-3.5 w-3.5" />
       </Button>
     </>
@@ -160,13 +161,13 @@ function DeviceCard({ d, selected, onToggle }: { d: Device; selected: boolean; o
   return (
     <Card className={cn('flex flex-col', selected && 'border-accent/60')}>
       <div className="flex items-start gap-2 px-4 pt-3">
-        <input type="checkbox" className="mt-1" checked={selected} onChange={onToggle} aria-label={`Seleccionar ${d.name}`} />
+        <input type="checkbox" className="mt-1" checked={selected} onChange={onToggle} aria-label={t('Seleccionar {name}', { name: d.name })} />
         <div className="min-w-0 flex-1">
           <Link to={`/devices/${d.id}`} className="block truncate font-medium hover:text-accent">
             {d.name}
           </Link>
           <div className="truncate text-xs text-muted">
-            {d.host} · {d.model ?? 'Modelo desconocido'}
+            {d.host} · {d.model ?? t('Modelo desconocido')}
           </div>
         </div>
         <PowerBadge status={d.status} />
@@ -174,14 +175,14 @@ function DeviceCard({ d, selected, onToggle }: { d: Device; selected: boolean; o
       <div className="flex flex-wrap gap-1 px-4 pt-2 text-[11px] text-muted">
         <span>AMT {d.amt_version ?? '?'}</span>
         {d.status.latency_ms != null && <span>· {d.status.latency_ms} ms</span>}
-        {d.capabilities && !d.capabilities.kvm_enabled && <Badge tone="warn">KVM desactivado</Badge>}
-        {d.sessions.length > 0 && <Badge tone="accent">{d.sessions.length} sesión(es)</Badge>}
-        {d.media && <Badge tone="idle">Medio: {d.media.image_name}</Badge>}
+        {d.capabilities && !d.capabilities.kvm_enabled && <Badge tone="warn">{t('KVM desactivado')}</Badge>}
+        {d.sessions.length > 0 && <Badge tone="accent">{t('{n} sesión(es)', { n: d.sessions.length })}</Badge>}
+        {d.media && <Badge tone="idle">{t('Medio: {name}', { name: d.media.image_name })}</Badge>}
         {d.groups.map((g) => (
           <Badge key={g.id}>{g.name}</Badge>
         ))}
       </div>
-      {d.status.error_message && d.status.amt_state !== 'online' && (
+      {d.status.error_message && !['online', 'offline', 'timeout'].includes(d.status.amt_state) && (
         <div className="mx-4 mt-2 truncate text-xs text-amber-300" title={d.status.error_message}>
           {d.status.error_message}
         </div>
@@ -204,12 +205,12 @@ function DeviceTable({ list, selected, onToggle }: { list: Device[]; selected: S
         <thead className="border-b border-line text-left text-xs text-muted">
           <tr>
             <th className="w-8 px-3 py-2" />
-            <th className="px-3 py-2">Nombre</th>
+            <th className="px-3 py-2">{t('Nombre')}</th>
             <th className="px-3 py-2">Host</th>
-            <th className="px-3 py-2">Estado</th>
+            <th className="px-3 py-2">{t('Estado')}</th>
             <th className="px-3 py-2">AMT</th>
-            <th className="px-3 py-2">Latencia</th>
-            <th className="px-3 py-2">Visto</th>
+            <th className="px-3 py-2">{t('Latencia')}</th>
+            <th className="px-3 py-2">{t('Visto')}</th>
             <th className="px-3 py-2" />
           </tr>
         </thead>

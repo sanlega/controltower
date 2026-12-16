@@ -170,6 +170,14 @@ async fn auth_csrf_devices_and_policy() {
     let s = start().await;
     let http = reqwest::Client::new();
 
+    // SPA deep links serve index.html with 200, not 404.
+    let r = http
+        .get(format!("{}/devices/some-id", s.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), StatusCode::OK);
+
     // Anonymous access is rejected everywhere, including WebSockets.
     for p in [
         "/api/v1/devices",

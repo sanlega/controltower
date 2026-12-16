@@ -7,6 +7,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { Badge, Button } from '@/components/ui'
 import { useDevice } from '@/hooks/queries'
 import { api, ApiError, errorMessage, wsUrl } from '@/lib/api'
+import { t } from '@/lib/i18n'
 
 export function SolPage() {
   const { id } = useParams()
@@ -30,7 +31,7 @@ export function SolPage() {
     let sid: string | null = null
     let cancelled = false
     setState('connecting')
-    term.writeln('\x1b[36m[AMT Control] Abriendo Serial-over-LAN…\x1b[0m')
+    term.writeln(`\x1b[36m[AMT Control] ${t('Abriendo Serial-over-LAN…')}\x1b[0m`)
     ;(async () => {
       try {
         const s = await api.post<{ session_id: string; token: string; ws_path: string }>(`/devices/${id}/sol/sessions`, { takeover })
@@ -44,14 +45,14 @@ export function SolPage() {
         const enc = new TextEncoder()
         ws.onopen = () => {
           setState('connected')
-          term.writeln('\x1b[36m[AMT Control] Conectado. La consola muestra lo que el BIOS/SO envíe al puerto serie.\x1b[0m')
+          term.writeln(`\x1b[36m[AMT Control] ${t('Conectado. La consola muestra lo que el BIOS/SO envíe al puerto serie.')}\x1b[0m`)
           term.focus()
         }
         ws.onmessage = (m) => term.write(typeof m.data === 'string' ? m.data : new Uint8Array(m.data))
         ws.onclose = (e) => {
           if (cancelled) return
           setState('closed')
-          term.writeln(`\r\n\x1b[33m[AMT Control] Sesión cerrada${e.reason ? `: ${e.reason}` : ''}\x1b[0m`)
+          term.writeln(`\r\n\x1b[33m[AMT Control] ${t('Sesión cerrada')}${e.reason ? `: ${e.reason}` : ''}\x1b[0m`)
         }
         term.onData((data) => ws?.readyState === WebSocket.OPEN && ws.send(enc.encode(data)))
       } catch (e) {
@@ -77,16 +78,16 @@ export function SolPage() {
         </Button>
         <span className="font-medium">SOL · {dev.data?.name ?? '…'}</span>
         <Badge tone={state === 'connected' ? 'ok' : state === 'connecting' ? 'idle' : 'bad'}>
-          {{ connecting: 'Conectando…', connected: 'Conectado', closed: 'Cerrado', busy: 'Ocupado' }[state]}
+          {{ connecting: t('Conectando…'), connected: t('Conectado'), closed: t('Cerrado'), busy: t('Ocupado') }[state]}
         </Badge>
         <div className="ml-auto flex gap-1.5">
           {state === 'busy' && (
             <Button size="sm" variant="primary" onClick={() => setTakeover(true)}>
-              Tomar el control
+              {t('Tomar el control')}
             </Button>
           )}
           <Button size="sm" variant="ghost" onClick={() => setAttempt((a) => a + 1)}>
-            <RotateCw className="h-4 w-4" /> Reconectar
+            <RotateCw className="h-4 w-4" /> {t('Reconectar')}
           </Button>
         </div>
       </div>

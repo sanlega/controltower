@@ -7,6 +7,7 @@ import { useDevices } from '@/hooks/queries'
 import { api } from '@/lib/api'
 import type { AuditEvent } from '@/lib/types'
 import { formatDate } from '@/lib/utils'
+import { t } from '@/lib/i18n'
 
 const PAGE = 100
 
@@ -32,15 +33,15 @@ export function AuditPage() {
 
   return (
     <div>
-      <PageHeader title="Eventos y auditoría" subtitle="Quién hizo qué, sobre qué equipo y con qué resultado" />
+      <PageHeader title={t('Eventos y auditoría')} subtitle={t('Quién hizo qué, sobre qué equipo y con qué resultado')} />
       <div className="space-y-3 p-6">
         <div className="flex flex-wrap gap-2">
           <div className="relative w-72">
             <Search className="absolute top-2.5 left-2.5 h-4 w-4 text-muted" />
-            <Input className="pl-8" placeholder="Acción, usuario, equipo, correlación…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Input className="pl-8" placeholder={t('Acción, usuario, equipo, correlación…')} value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           <Select value={device} onChange={(e) => setDevice(e.target.value)}>
-            <option value="">Todos los equipos</option>
+            <option value="">{t('Todos los equipos')}</option>
             {devices.data?.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
@@ -48,26 +49,26 @@ export function AuditPage() {
             ))}
           </Select>
           <Select value={result} onChange={(e) => setResult(e.target.value)}>
-            <option value="">Cualquier resultado</option>
-            <option value="success">Éxito</option>
-            <option value="failure">Fallo</option>
+            <option value="">{t('Cualquier resultado')}</option>
+            <option value="success">{t('Éxito')}</option>
+            <option value="failure">{t('Fallo')}</option>
           </Select>
         </div>
         <Card className="overflow-x-auto">
           {audit.isLoading ? (
             <Spinner className="m-4" />
           ) : rows.length === 0 ? (
-            <Empty>Sin eventos.</Empty>
+            <Empty>{t('Sin eventos.')}</Empty>
           ) : (
             <table className="w-full text-sm">
               <thead className="border-b border-line text-left text-xs text-muted">
                 <tr>
-                  <th className="px-3 py-2">Fecha</th>
-                  <th className="px-3 py-2">Usuario</th>
-                  <th className="px-3 py-2">Equipo</th>
-                  <th className="px-3 py-2">Acción</th>
-                  <th className="px-3 py-2">Resultado</th>
-                  <th className="px-3 py-2">Detalle</th>
+                  <th className="px-3 py-2">{t('Fecha')}</th>
+                  <th className="px-3 py-2">{t('Usuario')}</th>
+                  <th className="px-3 py-2">{t('Equipo')}</th>
+                  <th className="px-3 py-2">{t('Acción')}</th>
+                  <th className="px-3 py-2">{t('Resultado')}</th>
+                  <th className="px-3 py-2">{t('Detalle')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -92,7 +93,7 @@ export function AuditPage() {
         </Card>
         {audit.hasNextPage && (
           <Button onClick={() => audit.fetchNextPage()} loading={audit.isFetchingNextPage}>
-            Cargar más
+            {t('Cargar más')}
           </Button>
         )}
       </div>

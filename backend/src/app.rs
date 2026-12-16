@@ -66,7 +66,7 @@ pub fn router(state: AppState) -> Router {
     use tower_http::services::{ServeDir, ServeFile};
 
     let index = state.cfg.static_dir.join("index.html");
-    let spa = ServeDir::new(&state.cfg.static_dir).not_found_service(ServeFile::new(index));
+    let spa = ServeDir::new(&state.cfg.static_dir).fallback(ServeFile::new(index));
     Router::new()
         .nest("/api/v1", crate::api::routes())
         .route("/healthz", axum::routing::get(|| async { "ok" }))

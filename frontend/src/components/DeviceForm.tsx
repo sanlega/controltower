@@ -4,6 +4,7 @@ import { Button, Dialog, ErrorBox, Field, Input, Select, toast } from '@/compone
 import { useGroups } from '@/hooks/queries'
 import { api } from '@/lib/api'
 import type { Device } from '@/lib/types'
+import { t } from '@/lib/i18n'
 
 /** Create (device undefined) or edit a device. Passwords are write-only: blank = keep current. */
 export function DeviceForm({ open, onClose, device }: { open: boolean; onClose: () => void; device?: Device }) {
@@ -35,7 +36,7 @@ export function DeviceForm({ open, onClose, device }: { open: boolean; onClose: 
       ...f,
       tags: f.tags
         .split(',')
-        .map((t) => t.trim())
+        .map((x) => x.trim())
         .filter(Boolean),
       wsman_port: Number(f.wsman_port),
       redirection_port: Number(f.redirection_port),
@@ -45,7 +46,7 @@ export function DeviceForm({ open, onClose, device }: { open: boolean; onClose: 
     try {
       if (device) await api.patch(`/devices/${device.id}`, body)
       else await api.post('/devices', body)
-      toast.ok(device ? 'Equipo actualizado' : 'Equipo añadido')
+      toast.ok(device ? t('Equipo actualizado') : t('Equipo añadido'))
       qc.invalidateQueries()
       onClose()
     } catch (e) {
@@ -60,65 +61,65 @@ export function DeviceForm({ open, onClose, device }: { open: boolean; onClose: 
       open={open}
       onClose={onClose}
       wide
-      title={device ? `Editar ${device.name}` : 'Añadir equipo'}
+      title={device ? t('Editar {name}', { name: device.name }) : t('Añadir equipo')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancelar
+            {t('Cancelar')}
           </Button>
           <Button variant="primary" loading={busy} onClick={save}>
-            Guardar
+            {t('Guardar')}
           </Button>
         </>
       }
     >
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Nombre">
+        <Field label={t('Nombre')}>
           <Input value={f.name} onChange={(e) => up('name', e.target.value)} placeholder="PC-Aula-01" />
         </Field>
-        <Field label="Host / IP" hint="Debe estar dentro de las redes permitidas (AMT_ALLOWED_CIDRS).">
+        <Field label={t('Host / IP')} hint={t('Debe estar dentro de las redes permitidas (AMT_ALLOWED_CIDRS).')}>
           <Input value={f.host} onChange={(e) => up('host', e.target.value)} placeholder="192.168.1.105" />
         </Field>
-        <Field label="Usuario AMT">
+        <Field label={t('Usuario AMT')}>
           <Input value={f.username} onChange={(e) => up('username', e.target.value)} />
         </Field>
-        <Field label="Contraseña AMT" hint={device ? 'Vacío = mantener la actual.' : 'Se guarda cifrada (AES-256-GCM).'}>
+        <Field label={t('Contraseña AMT')} hint={device ? t('Vacío = mantener la actual.') : t('Se guarda cifrada (AES-256-GCM).')}>
           <Input type="password" autoComplete="new-password" value={f.password} onChange={(e) => up('password', e.target.value)} />
         </Field>
-        <Field label="Puerto WS-Man">
+        <Field label={t('Puerto WS-Man')}>
           <Input type="number" value={f.wsman_port} onChange={(e) => up('wsman_port', Number(e.target.value))} />
         </Field>
-        <Field label="Puerto redirección">
+        <Field label={t('Puerto redirección')}>
           <Input type="number" value={f.redirection_port} onChange={(e) => up('redirection_port', Number(e.target.value))} />
         </Field>
-        <Field label="Transporte KVM">
+        <Field label={t('Transporte KVM')}>
           <Select className="w-full" value={f.kvm_transport} onChange={(e) => up('kvm_transport', e.target.value as Device['kvm_transport'])}>
-            <option value="intel">Redirección Intel (16994/16995)</option>
-            <option value="rfb">RFB estándar (5900)</option>
+            <option value="intel">{t('Redirección Intel (16994/16995)')}</option>
+            <option value="rfb">{t('RFB estándar (5900)')}</option>
           </Select>
         </Field>
-        <Field label="Teclado remoto">
+        <Field label={t('Teclado remoto')}>
           <Select className="w-full" value={f.keyboard_layout} onChange={(e) => up('keyboard_layout', e.target.value as Device['keyboard_layout'])}>
-            <option value="physical">Físico (scancodes)</option>
-            <option value="es">Español</option>
-            <option value="us">Inglés (EE. UU.)</option>
+            <option value="physical">{t('Físico (scancodes)')}</option>
+            <option value="es">{t('Español')}</option>
+            <option value="us">{t('Inglés (EE. UU.)')}</option>
           </Select>
         </Field>
         {f.kvm_transport === 'rfb' && (
-          <Field label="Contraseña RFB (puerto 5900)" hint="Vacío = mantener la actual.">
+          <Field label={t('Contraseña RFB (puerto 5900)')} hint={t('Vacío = mantener la actual.')}>
             <Input type="password" autoComplete="new-password" value={f.rfb_password} onChange={(e) => up('rfb_password', e.target.value)} />
           </Field>
         )}
-        <Field label="Etiquetas" hint="Separadas por comas.">
+        <Field label={t('Etiquetas')} hint={t('Separadas por comas.')}>
           <Input value={f.tags} onChange={(e) => up('tags', e.target.value)} placeholder="aula, planta-1" />
         </Field>
         <label className="col-span-2 flex items-center gap-2 text-sm">
           <input type="checkbox" checked={f.tls} onChange={(e) => up('tls', e.target.checked)} />
-          Usar TLS (puertos 16993/16995)
+          {t('Usar TLS (puertos 16993/16995)')}
         </label>
         {!!groups.data?.length && (
           <div className="col-span-2">
-            <span className="text-xs font-medium text-muted">Grupos</span>
+            <span className="text-xs font-medium text-muted">{t('Grupos')}</span>
             <div className="mt-1 flex flex-wrap gap-3">
               {groups.data.map((g) => (
                 <label key={g.id} className="flex items-center gap-1.5 text-sm">
@@ -136,7 +137,7 @@ export function DeviceForm({ open, onClose, device }: { open: boolean; onClose: 
           </div>
         )}
         <div className="col-span-2">
-          <Field label="Notas">
+          <Field label={t('Notas')}>
             <textarea
               value={f.notes}
               onChange={(e) => up('notes', e.target.value)}

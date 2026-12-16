@@ -31,5 +31,5 @@ Hardware checks (only on the user's LAN, never in CI): see `docs/troubleshooting
 - HTTP 200 from AMT is not success: check SOAP faults and `ReturnValue` (`WsmanClient::invoke` does).
 - AMT KVM only serves 8/16 bpp; it drops the connection on a 32 bpp SetPixelFormat. The bridge converts — do not forward the browser's SetPixelFormat upstream.
 - No mocks in production paths. Tests may use fixtures; real-hardware validation is documented separately.
-- Spanish for user-facing text; English for code and comments.
+- UI is localized (en/es): write user-facing text in Spanish inside `t('…')` (`frontend/src/lib/i18n.ts`) and add the English entry to `frontend/src/lib/i18n.en.ts` (a test enforces it). English for code and comments.
 - Commit and push to `master` after each big change.

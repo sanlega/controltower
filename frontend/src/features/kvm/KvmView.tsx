@@ -2,6 +2,7 @@ import RFB from '@novnc/novnc'
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, wsUrl } from '@/lib/api'
 import type { KeyboardLayout } from '@/lib/types'
+import { t } from '@/lib/i18n'
 
 export type KvmState = 'starting' | 'connecting' | 'connected' | 'disconnected' | 'error' | 'busy'
 
@@ -70,7 +71,7 @@ export function useKvm(
           const clean = (e as CustomEvent<{ clean: boolean }>).detail?.clean
           // The close event fires before noVNC's disconnect, so the reason is available here.
           setTimeout(() => {
-            setMessage(closeReason || (clean ? 'Sesión cerrada' : 'Conexión perdida'))
+            setMessage(closeReason || (clean ? t('Sesión cerrada') : t('Conexión perdida')))
             setState(clean && !closeReason ? 'disconnected' : 'error')
           }, 0)
           handle.current.rfb = null

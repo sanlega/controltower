@@ -8,6 +8,7 @@ import { useDevices } from '@/hooks/queries'
 import type { Device } from '@/lib/types'
 import { cn, gridColumns } from '@/lib/utils'
 import { useUi, type GridSize } from '@/stores/ui'
+import { t } from '@/lib/i18n'
 
 function Tile({
   d,
@@ -43,19 +44,19 @@ function Tile({
         <div className="flex items-center gap-1 bg-panel px-2 py-1 text-xs">
           <span className="truncate font-medium">{d.name}</span>
           <Badge tone={state === 'connected' ? 'ok' : state === 'error' || state === 'busy' ? 'bad' : 'idle'}>{STATE_LABEL[state]}</Badge>
-          {focused && <Badge tone="accent">teclado</Badge>}
+          {focused && <Badge tone="accent">{t('teclado')}</Badge>}
           <div className="ml-auto flex items-center">
             {focused && maximized && <KeyButtons get={() => rfb.current?.get() ?? null} small />}
-            <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => onMove(-1)} title="Mover a la izquierda">
+            <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => onMove(-1)} title={t('Mover a la izquierda')}>
               <ChevronLeft className="h-3.5 w-3.5" />
             </Button>
-            <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => onMove(1)} title="Mover a la derecha">
+            <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => onMove(1)} title={t('Mover a la derecha')}>
               <ChevronRight className="h-3.5 w-3.5" />
             </Button>
-            <Button size="icon" variant="ghost" className="h-6 w-6" onClick={onMaximize} title={maximized ? 'Restaurar' : 'Maximizar'}>
+            <Button size="icon" variant="ghost" className="h-6 w-6" onClick={onMaximize} title={maximized ? t('Restaurar') : t('Maximizar')}>
               {maximized ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
             </Button>
-            <Button size="icon" variant="ghost" className="h-6 w-6" onClick={onClose} title="Cerrar esta consola">
+            <Button size="icon" variant="ghost" className="h-6 w-6" onClick={onClose} title={t('Cerrar esta consola')}>
               <X className="h-3.5 w-3.5" />
             </Button>
           </div>
@@ -98,17 +99,17 @@ export function MultiKvmPage() {
         <Select value={gridSize} onChange={(e) => setGridSize(Number(e.target.value) as GridSize)}>
           {[1, 2, 4, 6, 9].map((n) => (
             <option key={n} value={n}>
-              {n} {n === 1 ? 'pantalla' : 'pantallas'}
+              {n === 1 ? t('{n} pantalla', { n }) : t('{n} pantallas', { n })}
             </option>
           ))}
-          <option value={0}>Adaptativo</option>
+          <option value={0}>{t('Adaptativo')}</option>
         </Select>
         <Select value={adding} onChange={(e) => {
           const v = e.target.value
           if (v) setGridDevices([...ids, v])
           setAdding('')
         }}>
-          <option value="">Añadir equipo…</option>
+          <option value="">{t('Añadir equipo…')}</option>
           {devices.data
             ?.filter((d) => !ids.includes(d.id))
             .map((d) => (
@@ -117,16 +118,16 @@ export function MultiKvmPage() {
               </option>
             ))}
         </Select>
-        <Button size="sm" variant="ghost" onClick={() => setGridHideControls(!gridHideControls)} title="Ocultar/mostrar controles">
+        <Button size="sm" variant="ghost" onClick={() => setGridHideControls(!gridHideControls)} title={t('Ocultar/mostrar controles')}>
           {gridHideControls ? <PanelTopOpen className="h-4 w-4" /> : <PanelTopClose className="h-4 w-4" />}
         </Button>
         {ids.length > 0 && (
           <Button size="sm" variant="danger" onClick={() => setGridDevices([])}>
-            Cerrar todas
+            {t('Cerrar todas')}
           </Button>
         )}
         <span className="ml-auto text-xs text-muted">
-          Haz clic en una pantalla para darle el teclado. {gridSize !== 0 && ids.length > gridSize && `Mostrando ${gridSize} de ${ids.length}.`}
+          {t('Haz clic en una pantalla para darle el teclado.')} {gridSize !== 0 && ids.length > gridSize && t('Mostrando {shown} de {total}.', { shown: gridSize, total: ids.length })}
         </span>
       </div>
       {ids.length === 0 ? (
@@ -134,7 +135,7 @@ export function MultiKvmPage() {
           <Card>
             <Empty>
               <Plus className="mx-auto mb-2 h-6 w-6" />
-              Añade equipos con el selector de arriba, o selecciónalos en el panel y pulsa «Abrir en Multi-KVM».
+              {t('Añade equipos con el selector de arriba, o selecciónalos en el panel y pulsa «Abrir en Multi-KVM».')}
             </Empty>
           </Card>
         </div>

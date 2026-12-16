@@ -9,6 +9,7 @@ import { api, errorMessage } from '@/lib/api'
 import type { BootTarget, BulkOperation, PowerAction } from '@/lib/types'
 import { ACTION_LABEL, BOOT_LABEL, formatDate } from '@/lib/utils'
 import { useUi } from '@/stores/ui'
+import { t } from '@/lib/i18n'
 
 const POWER: PowerAction[] = ['on', 'graceful_off', 'graceful_reset', 'off', 'reset', 'power_cycle']
 const BOOT: BootTarget[] = ['bios', 'pxe', 'hard_drive', 'optical', 'normal']
@@ -16,12 +17,12 @@ const BOOT: BootTarget[] = ['bios', 'pxe', 'hard_drive', 'optical', 'normal']
 type Target = { device_ids?: string[]; group_id?: string }
 
 async function runBulk(target: Target, count: number, kind: 'power' | 'boot' | 'status', value?: string) {
-  const what = kind === 'power' ? ACTION_LABEL[value!] : kind === 'boot' ? `Arranque: ${BOOT_LABEL[value!]}` : 'Refrescar estado'
+  const what = kind === 'power' ? ACTION_LABEL[value!] : kind === 'boot' ? t('Arranque: {target}', { target: BOOT_LABEL[value!] }) : t('Refrescar estado')
   if (kind !== 'status' && !(kind === 'power' && value === 'on')) {
     const ok = await confirmAction({
-      title: `${what} en ${count} equipo(s)`,
-      message: 'Se ejecutará en paralelo (con límite de concurrencia). Los equipos encendidos pueden perder datos no guardados.',
-      confirmLabel: 'Ejecutar',
+      title: t('{what} en {count} equipo(s)', { what, count }),
+      message: t('Se ejecutará en paralelo (con límite de concurrencia). Los equipos encendidos pueden perder datos no guardados.'),
+      confirmLabel: t('Ejecutar'),
       danger: true,
     })
     if (!ok) return null
@@ -29,7 +30,7 @@ async function runBulk(target: Target, count: number, kind: 'power' | 'boot' | '
   try {
     const body = { ...target, confirm: true, ...(kind === 'power' ? { action: value } : kind === 'boot' ? { target: value } : {}) }
     const r = await api.post<{ operation_id: string }>(`/bulk/${kind}`, body)
-    toast.info(`${what}: operación iniciada en ${count} equipo(s)`)
+    toast.info(t('{what}: operación iniciada en {count} equipo(s)', { what, count }))
     return r.operation_id
   } catch (e) {
     toast.error(errorMessage(e))
@@ -43,9 +44,9 @@ export function BulkBar({ ids, onClear }: { ids: string[]; onClear: () => void }
   const setGrid = useUi((s) => s.setGridDevices)
   return (
     <div className="animate-fade-in flex flex-wrap items-center gap-2 rounded-lg border border-accent/40 bg-cyan-500/5 px-3 py-2">
-      <span className="text-sm font-medium">{ids.length} seleccionado(s)</span>
+      <span className="text-sm font-medium">{t('{n} seleccionado(s)', { n: ids.length })}</span>
       <Select defaultValue="" onChange={(e) => e.target.value && runBulk({ device_ids: ids }, ids.length, 'power', e.target.value).then(() => (e.target.value = ''))}>
-        <option value="">Energía…</option>
+        <option value="">{t('Energía…')}</option>
         {POWER.map((a) => (
           <option key={a} value={a}>
             {ACTION_LABEL[a]}
@@ -53,15 +54,15 @@ export function BulkBar({ ids, onClear }: { ids: string[]; onClear: () => void }
         ))}
       </Select>
       <Select defaultValue="" onChange={(e) => e.target.value && runBulk({ device_ids: ids }, ids.length, 'boot', e.target.value).then(() => (e.target.value = ''))}>
-        <option value="">Arranque…</option>
-        {BOOT.map((t) => (
-          <option key={t} value={t}>
-            {BOOT_LABEL[t]}
+        <option value="">{t('Arranque…')}</option>
+        {BOOT.map((b) => (
+          <option key={b} value={b}>
+            {BOOT_LABEL[b]}
           </option>
         ))}
       </Select>
       <Button size="sm" onClick={() => runBulk({ device_ids: ids }, ids.length, 'status')}>
-        <RefreshCw className="h-3.5 w-3.5" /> Refrescar estado
+        <RefreshCw className="h-3.5 w-3.5" /> {t('Refrescar estado')}
       </Button>
       <Button
         size="sm"
@@ -71,9 +72,9 @@ export function BulkBar({ ids, onClear }: { ids: string[]; onClear: () => void }
           nav('/multi-kvm')
         }}
       >
-        <LayoutGrid className="h-3.5 w-3.5" /> Abrir en Multi-KVM
+        <LayoutGrid className="h-3.5 w-3.5" /> {t('Abrir en Multi-KVM')}
       </Button>
-      <Button size="icon" variant="ghost" className="ml-auto" onClick={onClear} title="Limpiar selección">
+      <Button size="icon" variant="ghost" className="ml-auto" onClick={onClear} title={t('Limpiar selección')}>
         <X className="h-4 w-4" />
       </Button>
     </div>
@@ -98,7 +99,7 @@ function OperationRow({ op }: { op: BulkOperation }) {
           <Badge tone={tone}>{op.status}</Badge>
         </td>
         <td className="px-3 py-2 text-xs tabular-nums">
-          {op.succeeded}/{op.total} OK{op.failed ? ` · ${op.failed} fallos` : ''}
+          {op.succeeded}/{op.total} OK{op.failed ? ` · ${t('{n} fallos', { n: op.failed })}` : ''}
         </td>
       </tr>
       {open && (
@@ -110,7 +111,7 @@ function OperationRow({ op }: { op: BulkOperation }) {
                 <span className="w-48 truncate">{r.device_name ?? r.device_id}</span>
                 <span className="text-muted">{r.message ?? r.error_code ?? ''}</span>
               </div>
-            )) ?? <span className="text-xs text-muted">Cargando…</span>}
+            )) ?? <span className="text-xs text-muted">{t('Cargando…')}</span>}
           </td>
         </tr>
       )}
@@ -133,18 +134,18 @@ export function BulkPage() {
 
   return (
     <div>
-      <PageHeader title="Energía y arranque" subtitle="Acciones masivas sobre todos los equipos o un grupo" />
+      <PageHeader title={t('Energía y arranque')} subtitle={t('Acciones masivas sobre todos los equipos o un grupo')} />
       <div className="space-y-4 p-6">
         <Card>
-          <CardHeader title="Nueva operación" />
+          <CardHeader title={t('Nueva operación')} />
           <div className="space-y-3 p-4">
             <div className="flex items-center gap-2">
-              <span className="text-sm text-muted">Destino:</span>
+              <span className="text-sm text-muted">{t('Destino:')}</span>
               <Select value={scope} onChange={(e) => setScope(e.target.value)}>
-                <option value="all">Todos los equipos ({devices.data?.length ?? 0})</option>
+                <option value="all">{t('Todos los equipos ({n})', { n: devices.data?.length ?? 0 })}</option>
                 {groups.data?.map((g) => (
                   <option key={g.id} value={g.id}>
-                    Grupo {g.name} ({g.device_count})
+                    {t('Grupo {name} ({n})', { name: g.name, n: g.device_count })}
                   </option>
                 ))}
               </Select>
@@ -157,19 +158,19 @@ export function BulkPage() {
               ))}
             </div>
             <div className="flex flex-wrap gap-2">
-              {BOOT.map((t) => (
-                <Button key={t} disabled={!count} variant="outline" onClick={() => run('boot', t)}>
-                  {BOOT_LABEL[t]}
+              {BOOT.map((b) => (
+                <Button key={b} disabled={!count} variant="outline" onClick={() => run('boot', b)}>
+                  {BOOT_LABEL[b]}
                 </Button>
               ))}
               <Button disabled={!count} variant="ghost" onClick={() => run('status')}>
-                <RefreshCw className="h-4 w-4" /> Refrescar estado
+                <RefreshCw className="h-4 w-4" /> {t('Refrescar estado')}
               </Button>
             </div>
           </div>
         </Card>
         <Card>
-          <CardHeader title="Operaciones recientes" />
+          <CardHeader title={t('Operaciones recientes')} />
           {ops.data?.length ? (
             <table className="w-full text-sm">
               <tbody>
@@ -179,7 +180,7 @@ export function BulkPage() {
               </tbody>
             </table>
           ) : (
-            <Empty>Sin operaciones masivas todavía.</Empty>
+            <Empty>{t('Sin operaciones masivas todavía.')}</Empty>
           )}
         </Card>
       </div>

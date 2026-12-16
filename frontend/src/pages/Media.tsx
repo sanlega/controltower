@@ -8,6 +8,7 @@ import { api, errorMessage } from '@/lib/api'
 import type { Device, MediaStatus } from '@/lib/types'
 import { formatBytes, formatDate } from '@/lib/utils'
 import { useAuth } from '@/stores/auth'
+import { t } from '@/lib/i18n'
 
 /** XHR upload so we can show progress (fetch has no upload progress). */
 function uploadWithProgress(file: File, onProgress: (p: number) => void): Promise<void> {
@@ -27,7 +28,7 @@ function uploadWithProgress(file: File, onProgress: (p: number) => void): Promis
       }
       reject(new Error(msg))
     }
-    x.onerror = () => reject(new Error('Error de red durante la subida'))
+    x.onerror = () => reject(new Error(t('Error de red durante la subida')))
     x.send(file)
   })
 }
@@ -42,7 +43,7 @@ function MountStatus({ d, m }: { d: Device; m: MediaStatus }) {
     try {
       await api.post(`/devices/${d.id}/media/unmount`)
       qc.invalidateQueries()
-      toast.ok('Imagen desmontada')
+      toast.ok(t('Imagen desmontada'))
     } catch (e) {
       toast.error(errorMessage(e))
     }
@@ -55,16 +56,16 @@ function MountStatus({ d, m }: { d: Device; m: MediaStatus }) {
         <span className="text-sm text-muted">← {m.image_name}</span>
         <Badge tone={m.error ? 'bad' : 'idle'}>{m.state}</Badge>
         <Button size="sm" variant="danger" className="ml-auto" onClick={unmount}>
-          Desmontar
+          {t('Desmontar')}
         </Button>
       </div>
       <div className="flex flex-wrap gap-1.5">
-        <Level ok={m.levels.redirection_established} label="1. Redirección establecida" />
-        <Level ok={m.levels.firmware_device_enabled} label="2. Dispositivo habilitado en firmware" />
-        <Level ok={m.levels.host_accessing_device} label="3. El equipo está leyendo" />
+        <Level ok={m.levels.redirection_established} label={t('1. Redirección establecida')} />
+        <Level ok={m.levels.firmware_device_enabled} label={t('2. Dispositivo habilitado en firmware')} />
+        <Level ok={m.levels.host_accessing_device} label={t('3. El equipo está leyendo')} />
       </div>
       <div className="text-xs text-muted">
-        {m.device === 'cdrom' ? 'CD-ROM' : 'Disco extraíble'} · {formatBytes(m.bytes_sent)} enviados · {m.reads} lecturas · desde {formatDate(m.started_at)}
+        {m.device === 'cdrom' ? 'CD-ROM' : t('Disco extraíble')} · {t('{bytes} enviados · {reads} lecturas · desde {date}', { bytes: formatBytes(m.bytes_sent), reads: m.reads, date: formatDate(m.started_at) })}
         {m.firmware && ` · firmware: ${m.firmware}`}
       </div>
       {(m.error || m.last_firmware_error) && <div className="text-xs text-red-300">{m.error ?? m.last_firmware_error}</div>}
@@ -88,7 +89,7 @@ export function MediaPage() {
     setProgress(0)
     try {
       await uploadWithProgress(f, setProgress)
-      toast.ok(`${f.name} subida`)
+      toast.ok(t('{name} subida', { name: f.name }))
       qc.invalidateQueries({ queryKey: ['images'] })
     } catch (e) {
       toast.error(errorMessage(e))
@@ -98,7 +99,7 @@ export function MediaPage() {
   }
 
   const del = async (id: string, name: string) => {
-    if (!(await confirmAction({ title: `Borrar ${name}`, message: 'Se eliminará el fichero del servidor.', danger: true, confirmLabel: 'Borrar' }))) return
+    if (!(await confirmAction({ title: t('Borrar {name}', { name }), message: t('Se eliminará el fichero del servidor.'), danger: true, confirmLabel: t('Borrar') }))) return
     try {
       await api.del(`/images/${id}`)
       qc.invalidateQueries({ queryKey: ['images'] })
@@ -110,11 +111,11 @@ export function MediaPage() {
   const mount = async () => {
     const d = devices.data?.find((x) => x.id === dev)
     if (!d) return
-    if (boot && !(await confirmAction({ title: `Montar y arrancar ${d.name}`, message: 'Se configurará el arranque desde el medio virtual y el equipo se reiniciará (o encenderá).', danger: d.status.power_state === 'on', confirmLabel: 'Montar y arrancar' }))) return
+    if (boot && !(await confirmAction({ title: t('Montar y arrancar {name}', { name: d.name }), message: t('Se configurará el arranque desde el medio virtual y el equipo se reiniciará (o encenderá).'), danger: d.status.power_state === 'on', confirmLabel: t('Montar y arrancar') }))) return
     setBusy(true)
     try {
       await api.post(`/devices/${dev}/media/mount`, { image_id: img, start, boot, confirm: boot })
-      toast.ok('Imagen montada')
+      toast.ok(t('Imagen montada'))
       qc.invalidateQueries()
     } catch (e) {
       toast.error(errorMessage(e))
@@ -129,8 +130,8 @@ export function MediaPage() {
   return (
     <div>
       <PageHeader
-        title="Medios virtuales"
-        subtitle="Imágenes ISO/IMG servidas al equipo por USB-R/IDE-R"
+        title={t('Medios virtuales')}
+        subtitle={t('Imágenes ISO/IMG servidas al equipo por USB-R/IDE-R')}
         actions={
           <>
             <input
@@ -145,16 +146,16 @@ export function MediaPage() {
               }}
             />
             <Button variant="primary" loading={progress != null} onClick={() => fileRef.current?.click()}>
-              <Upload className="h-4 w-4" /> {progress != null ? `Subiendo ${Math.round(progress * 100)}%` : 'Subir imagen'}
+              <Upload className="h-4 w-4" /> {progress != null ? t('Subiendo {pct}%', { pct: Math.round(progress * 100) }) : t('Subir imagen')}
             </Button>
           </>
         }
       />
       <div className="grid gap-4 p-6 xl:grid-cols-2">
         <Card>
-          <CardHeader title="Imágenes" actions={data && <span className="text-xs text-muted">{formatBytes(data.used_bytes)} de {formatBytes(data.max_bytes)}</span>} />
+          <CardHeader title={t('Imágenes')} actions={data && <span className="text-xs text-muted">{t('{used} de {max}', { used: formatBytes(data.used_bytes), max: formatBytes(data.max_bytes) })}</span>} />
           {!data?.images.length ? (
-            <Empty>No hay imágenes. Sube una ISO (CD) o IMG (disco).</Empty>
+            <Empty>{t('No hay imágenes. Sube una ISO (CD) o IMG (disco).')}</Empty>
           ) : (
             data.images.map((i) => (
               <div key={i.id} className="flex items-center gap-2 border-b border-line/60 px-4 py-2 last:border-0">
@@ -164,8 +165,8 @@ export function MediaPage() {
                     {formatBytes(i.size)} · {formatDate(i.created_at)}
                   </div>
                 </div>
-                {i.mounted_on && <Badge tone="idle">montada</Badge>}
-                <Button size="icon" variant="ghost" disabled={!!i.mounted_on} onClick={() => del(i.id, i.filename)} title="Borrar">
+                {i.mounted_on && <Badge tone="idle">{t('montada')}</Badge>}
+                <Button size="icon" variant="ghost" disabled={!!i.mounted_on} onClick={() => del(i.id, i.filename)} title={t('Borrar')}>
                   <Trash2 className="h-4 w-4" />
                 </Button>
               </div>
@@ -173,21 +174,21 @@ export function MediaPage() {
           )}
         </Card>
         <Card>
-          <CardHeader title="Montar en un equipo" />
+          <CardHeader title={t('Montar en un equipo')} />
           <div className="space-y-3 p-4">
-            <Field label="Equipo">
+            <Field label={t('Equipo')}>
               <Select className="w-full" value={dev} onChange={(e) => setDev(e.target.value)}>
-                <option value="">Elige equipo…</option>
+                <option value="">{t('Elige equipo…')}</option>
                 {devices.data?.map((d) => (
                   <option key={d.id} value={d.id} disabled={!!d.media || d.status.amt_state !== 'online'}>
-                    {d.name} {d.media ? '(ya tiene medio)' : d.status.amt_state !== 'online' ? '(sin AMT)' : ''}
+                    {d.name} {d.media ? t('(ya tiene medio)') : d.status.amt_state !== 'online' ? t('(sin AMT)') : ''}
                   </option>
                 ))}
               </Select>
             </Field>
-            <Field label="Imagen" hint=".iso se presenta como CD-ROM; .img como disco extraíble.">
+            <Field label={t('Imagen')} hint={t('.iso se presenta como CD-ROM; .img como disco extraíble.')}>
               <Select className="w-full" value={img} onChange={(e) => setImg(e.target.value)}>
-                <option value="">Elige imagen…</option>
+                <option value="">{t('Elige imagen…')}</option>
                 {data?.images.map((i) => (
                   <option key={i.id} value={i.id} disabled={!!i.mounted_on}>
                     {i.filename}
@@ -195,25 +196,25 @@ export function MediaPage() {
                 ))}
               </Select>
             </Field>
-            <Field label="Conexión del dispositivo">
+            <Field label={t('Conexión del dispositivo')}>
               <Select className="w-full" value={start} onChange={(e) => setStart(e.target.value)}>
-                <option value="reboot">En el próximo reinicio (recomendado)</option>
-                <option value="graceful">Cuando el SO lo permita</option>
-                <option value="now">Ahora (en caliente)</option>
+                <option value="reboot">{t('En el próximo reinicio (recomendado)')}</option>
+                <option value="graceful">{t('Cuando el SO lo permita')}</option>
+                <option value="now">{t('Ahora (en caliente)')}</option>
               </Select>
             </Field>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={boot} onChange={(e) => setBoot(e.target.checked)} />
-              Arrancar desde este medio (configura el arranque y reinicia)
+              {t('Arrancar desde este medio (configura el arranque y reinicia)')}
             </label>
             <Button variant="primary" disabled={!dev || !img} loading={busy} onClick={mount}>
-              Montar
+              {t('Montar')}
             </Button>
           </div>
         </Card>
         <Card className="xl:col-span-2">
-          <CardHeader title="Montajes activos" />
-          {mounted.length === 0 ? <Empty>Ningún equipo tiene medios montados.</Empty> : mounted.map((d) => <MountStatus key={d.id} d={d} m={d.media!} />)}
+          <CardHeader title={t('Montajes activos')} />
+          {mounted.length === 0 ? <Empty>{t('Ningún equipo tiene medios montados.')}</Empty> : mounted.map((d) => <MountStatus key={d.id} d={d} m={d.media!} />)}
         </Card>
       </div>
     </div>

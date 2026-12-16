@@ -9,6 +9,7 @@ import type { KvmState } from '@/features/kvm/KvmView'
 import { bootAction, useDevice, useSessions } from '@/hooks/queries'
 import type { KeyboardLayout } from '@/lib/types'
 import { useUi } from '@/stores/ui'
+import { t } from '@/lib/i18n'
 
 export function KvmPage() {
   const { id } = useParams()
@@ -45,7 +46,7 @@ export function KvmPage() {
   return (
     <div ref={root} className="flex h-full flex-col bg-black">
       <div className="flex flex-wrap items-center gap-1.5 border-b border-line bg-panel px-2 py-1.5">
-        <Button size="sm" variant="ghost" onClick={() => nav(`/devices/${id}`)} title="Volver">
+        <Button size="sm" variant="ghost" onClick={() => nav(`/devices/${id}`)} title={t('Volver')}>
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <span className="font-medium">{d?.name ?? '…'}</span>
@@ -62,33 +63,33 @@ export function KvmPage() {
             className="h-7 text-xs"
             value={layout ?? 'physical'}
             onChange={(e) => setKeyboardLayout(e.target.value as KeyboardLayout)}
-            title="Distribución de teclado (reconecta)"
+            title={t('Distribución de teclado (reconecta)')}
           >
-            <option value="physical">Teclado: físico</option>
-            <option value="es">Teclado: español</option>
-            <option value="us">Teclado: inglés EE. UU.</option>
+            <option value="physical">{t('Teclado: físico')}</option>
+            <option value="es">{t('Teclado: español')}</option>
+            <option value="us">{t('Teclado: inglés EE. UU.')}</option>
           </Select>
-          <Button size="sm" variant="ghost" onClick={() => setViewOnly((v) => !v)} title={viewOnly ? 'Permitir control' : 'Solo ver'}>
+          <Button size="sm" variant="ghost" onClick={() => setViewOnly((v) => !v)} title={viewOnly ? t('Permitir control') : t('Solo ver')}>
             {viewOnly ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => setScale((s) => !s)} title={scale ? 'Tamaño real (100%)' : 'Ajustar a la ventana'}>
+          <Button size="sm" variant="ghost" onClick={() => setScale((s) => !s)} title={scale ? t('Tamaño real (100%)') : t('Ajustar a la ventana')}>
             {scale ? <Maximize className="h-4 w-4" /> : <Expand className="h-4 w-4" />}
           </Button>
-          <Button size="sm" variant="ghost" onClick={toggleFs} title="Pantalla completa">
+          <Button size="sm" variant="ghost" onClick={toggleFs} title={t('Pantalla completa')}>
             {fs ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => rfbApi.current?.reconnect(false)} title="Reconectar">
+          <Button size="sm" variant="ghost" onClick={() => rfbApi.current?.reconnect(false)} title={t('Reconectar')}>
             <RotateCw className="h-4 w-4" />
           </Button>
           {d && (
             <>
-              <Button size="sm" onClick={() => bootAction(d, 'bios')} title="Configurar arranque a BIOS y reiniciar">
+              <Button size="sm" onClick={() => bootAction(d, 'bios')} title={t('Configurar arranque a BIOS y reiniciar')}>
                 <Rocket className="h-3.5 w-3.5" /> BIOS
               </Button>
               <PowerMenu device={d} />
             </>
           )}
-          <Button size="sm" variant="danger" onClick={() => nav(`/devices/${id}`)} title="Cerrar sesión KVM">
+          <Button size="sm" variant="danger" onClick={() => nav(`/devices/${id}`)} title={t('Cerrar sesión KVM')}>
             <X className="h-4 w-4" />
           </Button>
         </div>

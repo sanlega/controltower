@@ -10,20 +10,21 @@ import { Badge, Button, Card, CardHeader, confirmAction, Empty, ErrorBox, Spinne
 import { useDevice } from '@/hooks/queries'
 import { api, errorMessage } from '@/lib/api'
 import type { AmtEvent, Device, Inventory } from '@/lib/types'
-import { formatDate, timeAgo } from '@/lib/utils'
+import { AMT_STATE_LABEL, formatDate, POWER_LABEL, timeAgo } from '@/lib/utils'
 import { InventoryDetails } from './Inventory'
+import { t } from '@/lib/i18n'
 
 function Row({ k, v }: { k: string; v: React.ReactNode }) {
   return (
     <div className="flex justify-between gap-4 py-1 text-sm">
       <span className="text-muted">{k}</span>
-      <span className="text-right">{v ?? 'No disponible'}</span>
+      <span className="text-right">{v ?? t('No disponible')}</span>
     </div>
   )
 }
 
 const yes = (b: boolean | null | undefined) =>
-  b == null ? <span className="text-muted">?</span> : b ? <Badge tone="ok">Sí</Badge> : <Badge tone="warn">No</Badge>
+  b == null ? <span className="text-muted">?</span> : b ? <Badge tone="ok">{t('Sí')}</Badge> : <Badge tone="warn">{t('No')}</Badge>
 
 export function DeviceDetailPage() {
   const { id } = useParams()
@@ -34,7 +35,7 @@ export function DeviceDetailPage() {
   const [busy, setBusy] = useState<string | null>(null)
 
   if (dev.isLoading) return <Spinner className="m-6" />
-  if (!dev.data) return <div className="p-6"><ErrorBox error={dev.error ?? 'Equipo no encontrado'} /></div>
+  if (!dev.data) return <div className="p-6"><ErrorBox error={dev.error ?? t('Equipo no encontrado')} /></div>
   const d = dev.data
   const online = d.status.amt_state === 'online'
 
@@ -52,8 +53,8 @@ export function DeviceDetailPage() {
   }
 
   const remove = async () => {
-    if (!(await confirmAction({ title: `Eliminar ${d.name}`, message: 'Se borrarán el equipo y sus credenciales guardadas. La auditoría se conserva.', confirmLabel: 'Eliminar', danger: true }))) return
-    await act('del', () => api.del(`/devices/${d.id}`), 'Equipo eliminado')
+    if (!(await confirmAction({ title: t('Eliminar {name}', { name: d.name }), message: t('Se borrarán el equipo y sus credenciales guardadas. La auditoría se conserva.'), confirmLabel: t('Eliminar'), danger: true }))) return
+    await act('del', () => api.del(`/devices/${d.id}`), t('Equipo eliminado'))
     nav('/')
   }
 
@@ -61,7 +62,7 @@ export function DeviceDetailPage() {
     <div>
       <PageHeader
         title={d.name}
-        subtitle={`${d.host} · ${d.model ?? 'modelo desconocido'}`}
+        subtitle={`${d.host} · ${d.model ?? t('modelo desconocido')}`}
         actions={
           <>
             <PowerBadge status={d.status} />
@@ -73,13 +74,13 @@ export function DeviceDetailPage() {
             </Button>
             <BootMenu device={d} size="md" />
             <PowerMenu device={d} size="md" />
-            <Button variant="ghost" size="icon" title="Probar conexión" loading={busy === 'test'} onClick={() => act('test', () => api.post(`/devices/${d.id}/test`), 'Conexión AMT correcta')}>
+            <Button variant="ghost" size="icon" title={t('Probar conexión')} loading={busy === 'test'} onClick={() => act('test', () => api.post(`/devices/${d.id}/test`), t('Conexión AMT correcta'))}>
               {busy !== 'test' && <PlugZap className="h-4 w-4" />}
             </Button>
-            <Button variant="ghost" size="icon" title="Editar" onClick={() => setEditing(true)}>
+            <Button variant="ghost" size="icon" title={t('Editar')} onClick={() => setEditing(true)}>
               <Pencil className="h-4 w-4" />
             </Button>
-            <Button variant="ghost" size="icon" title="Eliminar" onClick={remove}>
+            <Button variant="ghost" size="icon" title={t('Eliminar')} onClick={remove}>
               <Trash2 className="h-4 w-4" />
             </Button>
           </>
@@ -87,16 +88,16 @@ export function DeviceDetailPage() {
       />
       <div className="grid gap-4 p-6 xl:grid-cols-3">
         <Card>
-          <CardHeader title="Estado" />
+          <CardHeader title={t('Estado')} />
           <div className="px-4 py-2">
-            <Row k="AMT" v={d.status.amt_state} />
-            <Row k="Energía" v={d.status.power_state} />
-            <Row k="Latencia" v={d.status.latency_ms != null ? `${d.status.latency_ms} ms` : null} />
-            <Row k="Último sondeo" v={timeAgo(d.status.last_poll_at)} />
-            <Row k="Último OK" v={timeAgo(d.status.last_ok_at)} />
-            <Row k="Transporte KVM" v={d.kvm_transport === 'intel' ? 'Intel (redirección)' : 'RFB 5900'} />
-            <Row k="Teclado" v={d.keyboard_layout} />
-            <Row k="TLS" v={d.tls ? 'Sí' : 'No'} />
+            <Row k="AMT" v={AMT_STATE_LABEL[d.status.amt_state]} />
+            <Row k={t('Energía')} v={POWER_LABEL[d.status.power_state]} />
+            <Row k={t('Latencia')} v={d.status.latency_ms != null ? `${d.status.latency_ms} ms` : null} />
+            <Row k={t('Último sondeo')} v={timeAgo(d.status.last_poll_at)} />
+            <Row k={t('Último OK')} v={timeAgo(d.status.last_ok_at)} />
+            <Row k={t('Transporte KVM')} v={d.kvm_transport === 'intel' ? t('Intel (redirección)') : 'RFB 5900'} />
+            <Row k={t('Teclado')} v={d.keyboard_layout} />
+            <Row k="TLS" v={d.tls ? t('Sí') : t('No')} />
             {d.status.error_message && <div className="mt-2 rounded border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-200">{d.status.error_message}</div>}
             {d.notes && <p className="mt-2 text-xs whitespace-pre-wrap text-muted">{d.notes}</p>}
           </div>
@@ -133,38 +134,38 @@ function CapabilitiesCard({ d }: { d: Device }) {
   return (
     <Card>
       <CardHeader
-        title="Capacidades AMT"
+        title={t('Capacidades AMT')}
         icon={<ShieldCheck className="h-4 w-4 text-accent" />}
         actions={
-          <Button size="sm" variant="ghost" loading={busy === 'ref'} onClick={() => run('ref', () => api.get(`/devices/${d.id}/capabilities?refresh=true`), 'Capacidades actualizadas')}>
+          <Button size="sm" variant="ghost" loading={busy === 'ref'} onClick={() => run('ref', () => api.get(`/devices/${d.id}/capabilities?refresh=true`), t('Capacidades actualizadas'))}>
             {busy !== 'ref' && <RefreshCw className="h-3.5 w-3.5" />}
           </Button>
         }
       />
       {!c ? (
-        <Empty>Sin datos. Pulsa refrescar o «Probar conexión».</Empty>
+        <Empty>{t('Sin datos. Pulsa refrescar o «Probar conexión».')}</Empty>
       ) : (
         <div className="px-4 py-2">
-          <Row k="Versión AMT" v={c.amt_version} />
-          <Row k="Provisión" v={c.provisioning_mode_name} />
-          <Row k="Consentimiento de usuario" v={c.opt_in_required == null ? '?' : c.opt_in_required === 0 ? 'No requerido' : 'Requerido'} />
-          <Row k="Listener de redirección" v={yes(c.redirection_listener)} />
+          <Row k={t('Versión AMT')} v={c.amt_version} />
+          <Row k={t('Provisión')} v={c.provisioning_mode_name} />
+          <Row k={t('Consentimiento de usuario')} v={c.opt_in_required == null ? '?' : c.opt_in_required === 0 ? t('No requerido') : t('Requerido')} />
+          <Row k={t('Listener de redirección')} v={yes(c.redirection_listener)} />
           <Row k="KVM" v={yes(c.kvm_enabled)} />
           <Row k="SOL" v={yes(c.sol_enabled)} />
           <Row k="IDE-R / USB-R" v={yes(c.ider_enabled)} />
-          <Row k="Arranque a BIOS" v={yes(c.boot.bios_setup)} />
-          <Row k="Arranque PXE" v={yes(c.boot.pxe)} />
+          <Row k={t('Arranque a BIOS')} v={yes(c.boot.bios_setup)} />
+          <Row k={t('Arranque PXE')} v={yes(c.boot.pxe)} />
           {c.notes.map((n) => (
             <p key={n} className="mt-1 flex gap-1 text-xs text-amber-200">
               <TriangleAlert className="h-3.5 w-3.5 shrink-0" /> {n}
             </p>
           ))}
           {needsEnable && (
-            <Button className="mt-2 w-full" variant="primary" loading={busy === 'en'} onClick={() => run('en', () => api.post(`/devices/${d.id}/kvm/enable`), 'KVM y redirección activados')}>
-              Activar KVM y redirección
+            <Button className="mt-2 w-full" variant="primary" loading={busy === 'en'} onClick={() => run('en', () => api.post(`/devices/${d.id}/kvm/enable`), t('KVM y redirección activados'))}>
+              {t('Activar KVM y redirección')}
             </Button>
           )}
-          <div className="mt-1 text-[11px] text-muted">Actualizado {timeAgo(d.capabilities_updated_at)}</div>
+          <div className="mt-1 text-[11px] text-muted">{t('Actualizado {when}', { when: timeAgo(d.capabilities_updated_at) })}</div>
         </div>
       )}
     </Card>
@@ -183,9 +184,9 @@ function SessionsCard({ d }: { d: Device }) {
   }
   return (
     <Card>
-      <CardHeader title="Sesiones y medios" />
+      <CardHeader title={t('Sesiones y medios')} />
       {d.sessions.length === 0 && !d.media ? (
-        <Empty>Sin sesiones remotas activas.</Empty>
+        <Empty>{t('Sin sesiones remotas activas.')}</Empty>
       ) : (
         <div className="space-y-2 px-4 py-3 text-sm">
           {d.sessions.map((s) => (
@@ -195,7 +196,7 @@ function SessionsCard({ d }: { d: Device }) {
                 {s.username} · {s.status} · {s.latency_ms} ms
               </span>
               <Button size="sm" variant="danger" onClick={() => close(s.id, s.kind)}>
-                Cerrar
+                {t('Cerrar')}
               </Button>
             </div>
           ))}
@@ -206,7 +207,7 @@ function SessionsCard({ d }: { d: Device }) {
                 {d.media.image_name} · {d.media.state}
               </span>
               <Link to="/media" className="text-xs text-accent">
-                Gestionar
+                {t('Gestionar')}
               </Link>
             </div>
           )}
@@ -237,18 +238,18 @@ function InventoryCard({ id }: { id: string }) {
   return (
     <Card>
       <CardHeader
-        title="Inventario de hardware"
+        title={t('Inventario de hardware')}
         icon={<Cpu className="h-4 w-4 text-accent" />}
         actions={
           <>
-            <span className="text-[11px] text-muted">{inv.data?.updated_at ? `Leído ${timeAgo(inv.data.updated_at)}` : ''}</span>
+            <span className="text-[11px] text-muted">{inv.data?.updated_at ? t('Leído {when}', { when: timeAgo(inv.data.updated_at) }) : ''}</span>
             <Button size="sm" variant="ghost" loading={busy} onClick={refresh}>
-              {!busy && <RefreshCw className="h-3.5 w-3.5" />} Leer de AMT
+              {!busy && <RefreshCw className="h-3.5 w-3.5" />} {t('Leer de AMT')}
             </Button>
           </>
         }
       />
-      {inv.data?.data ? <InventoryDetails inv={inv.data.data} /> : <Empty>{inv.isLoading ? 'Cargando…' : 'Sin inventario. Pulsa «Leer de AMT».'}</Empty>}
+      {inv.data?.data ? <InventoryDetails inv={inv.data.data} /> : <Empty>{inv.isLoading ? t('Cargando…') : t('Sin inventario. Pulsa «Leer de AMT».')}</Empty>}
     </Card>
   )
 }
@@ -262,18 +263,18 @@ function EventsCard({ id, online }: { id: string; online: boolean }) {
   return (
     <Card>
       <CardHeader
-        title="Registro de eventos AMT"
+        title={t('Registro de eventos AMT')}
         actions={
           <Button size="sm" variant="ghost" disabled={!online} loading={ev.isFetching} onClick={() => ev.refetch()}>
-            {!ev.isFetching && <RefreshCw className="h-3.5 w-3.5" />} Leer
+            {!ev.isFetching && <RefreshCw className="h-3.5 w-3.5" />} {t('Leer')}
           </Button>
         }
       />
       <ErrorBox error={ev.error} />
       {!ev.data ? (
-        <Empty>Pulsa «Leer» para consultar el registro del firmware.</Empty>
+        <Empty>{t('Pulsa «Leer» para consultar el registro del firmware.')}</Empty>
       ) : ev.data.length === 0 ? (
-        <Empty>El registro de eventos está vacío.</Empty>
+        <Empty>{t('El registro de eventos está vacío.')}</Empty>
       ) : (
         <div className="max-h-96 overflow-auto px-4 py-2">
           {ev.data.map((e, i) => (

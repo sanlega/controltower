@@ -6,17 +6,18 @@ import { Button, Card, Empty, Spinner } from '@/components/ui'
 import { api } from '@/lib/api'
 import type { Inventory } from '@/lib/types'
 import { timeAgo } from '@/lib/utils'
+import { t } from '@/lib/i18n'
 
-const na = (v: unknown) => (v == null || v === '' ? <span className="text-muted">No disponible</span> : String(v))
+const na = (v: unknown) => (v == null || v === '' ? <span className="text-muted">{t('No disponible')}</span> : String(v))
 
 export function InventoryDetails({ inv }: { inv: Inventory }) {
   const kv: [string, unknown][] = [
-    ['Fabricante', inv.manufacturer],
-    ['Modelo', inv.model],
-    ['Nº de serie', inv.serial],
-    ['Placa base', inv.board],
+    [t('Fabricante'), inv.manufacturer],
+    [t('Modelo'), inv.model],
+    [t('Nº de serie'), inv.serial],
+    [t('Placa base'), inv.board],
     ['CPU', inv.cpu],
-    ['Memoria total', inv.memory_total_mb != null ? `${(inv.memory_total_mb / 1024).toFixed(1)} GB` : null],
+    [t('Memoria total'), inv.memory_total_mb != null ? `${(inv.memory_total_mb / 1024).toFixed(1)} GB` : null],
     ['BIOS', [inv.bios_vendor, inv.bios_version, inv.bios_date].filter(Boolean).join(' · ') || null],
     ['ME / AMT', [inv.me_version, inv.amt_version].filter(Boolean).join(' / ') || null],
   ]
@@ -32,46 +33,46 @@ export function InventoryDetails({ inv }: { inv: Inventory }) {
       </div>
       <div className="space-y-3 text-sm">
         <div>
-          <div className="mb-1 text-xs font-medium text-muted">Memoria</div>
+          <div className="mb-1 text-xs font-medium text-muted">{t('Memoria')}</div>
           {inv.memory.length ? (
             inv.memory.map((m, i) => (
               <div key={i} className="text-xs">
-                {m.slot ?? `Slot ${i}`}: {m.capacity_mb ? `${m.capacity_mb / 1024} GB` : '?'} {m.speed_mhz ? `@ ${m.speed_mhz} MHz` : ''}{' '}
+                {m.slot ?? t('Ranura {n}', { n: i })}: {m.capacity_mb ? `${m.capacity_mb / 1024} GB` : '?'} {m.speed_mhz ? `@ ${m.speed_mhz} MHz` : ''}{' '}
                 <span className="text-muted">
                   {m.manufacturer ?? ''} {m.part_number ?? ''}
                 </span>
               </div>
             ))
           ) : (
-            <span className="text-xs text-muted">No disponible</span>
+            <span className="text-xs text-muted">{t('No disponible')}</span>
           )}
         </div>
         <div>
-          <div className="mb-1 text-xs font-medium text-muted">Red</div>
+          <div className="mb-1 text-xs font-medium text-muted">{t('Red')}</div>
           {inv.network.length ? (
             inv.network.map((n, i) => (
               <div key={i} className="text-xs">
-                <span className="font-mono">{n.mac ?? '?'}</span> {n.ip ?? ''} {n.dhcp != null && (n.dhcp ? '(DHCP)' : '(estática)')}{' '}
-                {n.link_up === false && <span className="text-amber-300">sin enlace</span>}
+                <span className="font-mono">{n.mac ?? '?'}</span> {n.ip ?? ''} {n.dhcp != null && (n.dhcp ? '(DHCP)' : t('(estática)'))}{' '}
+                {n.link_up === false && <span className="text-amber-300">{t('sin enlace')}</span>}
               </div>
             ))
           ) : (
-            <span className="text-xs text-muted">No disponible</span>
+            <span className="text-xs text-muted">{t('No disponible')}</span>
           )}
         </div>
         <div>
-          <div className="mb-1 text-xs font-medium text-muted">Discos</div>
+          <div className="mb-1 text-xs font-medium text-muted">{t('Discos')}</div>
           {inv.disks.length ? (
             inv.disks.map((dk, i) => (
               <div key={i} className="text-xs">
-                {dk.model ?? 'Disco'} {dk.capacity_gb ? `· ${Math.round(dk.capacity_gb)} GB` : ''} <span className="text-muted">{dk.serial ?? ''}</span>
+                {dk.model ?? t('Disco')} {dk.capacity_gb ? `· ${Math.round(dk.capacity_gb)} GB` : ''} <span className="text-muted">{dk.serial ?? ''}</span>
               </div>
             ))
           ) : (
-            <span className="text-xs text-muted">No disponible</span>
+            <span className="text-xs text-muted">{t('No disponible')}</span>
           )}
         </div>
-        {inv.unavailable.length > 0 && <div className="text-[11px] text-muted">No expuesto por el firmware: {inv.unavailable.join(', ')}</div>}
+        {inv.unavailable.length > 0 && <div className="text-[11px] text-muted">{t('No expuesto por el firmware: {list}', { list: inv.unavailable.join(', ') })}</div>}
       </div>
     </div>
   )
@@ -87,7 +88,7 @@ interface Row {
 export function InventoryPage() {
   const q = useQuery({ queryKey: ['inventory-all'], queryFn: () => api.get<Row[]>('/inventory') })
   const exportCsv = () => {
-    const cols = ['Equipo', 'Fabricante', 'Modelo', 'Serie', 'CPU', 'RAM (GB)', 'BIOS', 'AMT', 'MAC', 'Leído']
+    const cols = ['Equipo', 'Fabricante', 'Modelo', 'Serie', 'CPU', 'RAM (GB)', 'BIOS', 'AMT', 'MAC', 'Leído'].map((c) => t(c))
     const esc = (v: unknown) => `"${String(v ?? '').replaceAll('"', '""')}"`
     const lines = (q.data ?? []).map((r) => {
       const i = r.data
@@ -109,18 +110,18 @@ export function InventoryPage() {
     const blob = new Blob([[cols.map(esc).join(','), ...lines].join('\n')], { type: 'text/csv' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = 'inventario-amt.csv'
+    a.download = t('inventario-amt.csv')
     a.click()
     URL.revokeObjectURL(a.href)
   }
   return (
     <div>
       <PageHeader
-        title="Inventario"
-        subtitle="Datos leídos de AMT. Para refrescar en bloque usa «Energía y arranque» → inventario, o la ficha de cada equipo."
+        title={t('Inventario')}
+        subtitle={t('Datos leídos de AMT. Para refrescar en bloque usa «Energía y arranque» → inventario, o la ficha de cada equipo.')}
         actions={
           <Button onClick={exportCsv} disabled={!q.data?.length}>
-            <Download className="h-4 w-4" /> Exportar CSV
+            <Download className="h-4 w-4" /> {t('Exportar CSV')}
           </Button>
         }
       />
@@ -129,7 +130,7 @@ export function InventoryPage() {
           <Spinner />
         ) : !q.data?.length ? (
           <Card>
-            <Empty>Sin inventario todavía. Abre un equipo y pulsa «Leer de AMT».</Empty>
+            <Empty>{t('Sin inventario todavía. Abre un equipo y pulsa «Leer de AMT».')}</Empty>
           </Card>
         ) : (
           <Card className="overflow-x-auto">
@@ -138,7 +139,7 @@ export function InventoryPage() {
                 <tr>
                   {['Equipo', 'Modelo', 'Serie', 'CPU', 'RAM', 'BIOS', 'MAC', 'Leído'].map((h) => (
                     <th key={h} className="px-3 py-2">
-                      {h}
+                      {t(h)}
                     </th>
                   ))}
                 </tr>

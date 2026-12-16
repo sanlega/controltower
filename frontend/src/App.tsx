@@ -16,10 +16,15 @@ import { MediaPage } from '@/pages/Media'
 import { MultiKvmPage } from '@/pages/MultiKvm'
 import { SettingsPage } from '@/pages/Settings'
 import { SolPage } from '@/pages/Sol'
+import { useLang } from '@/lib/i18n'
 import { useAuth } from '@/stores/auth'
 
 export function App() {
   const { username, checked, set, markChecked } = useAuth()
+  const lang = useLang((s) => s.lang)
+  useEffect(() => {
+    document.documentElement.lang = lang
+  }, [lang])
 
   useEffect(() => {
     api
@@ -38,8 +43,9 @@ export function App() {
     )
   }
 
+  // Remount the whole tree on language change so every t() call re-renders.
   return (
-    <>
+    <div key={lang} className="contents">
       {!username ? (
         <LoginPage />
       ) : (
@@ -63,6 +69,6 @@ export function App() {
       )}
       <ConfirmHost />
       <ToastHost />
-    </>
+    </div>
   )
 }

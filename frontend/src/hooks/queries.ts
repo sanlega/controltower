@@ -4,6 +4,7 @@ import { confirmAction, toast } from '@/components/ui'
 import { api, errorMessage, wsUrl } from '@/lib/api'
 import type { BootTarget, Device, Group, MediaImage, Overview, PowerAction, RemoteSessionInfo } from '@/lib/types'
 import { ACTION_LABEL, BOOT_LABEL } from '@/lib/utils'
+import { t } from '@/lib/i18n'
 
 export const useDevices = () => useQuery({ queryKey: ['devices'], queryFn: () => api.get<Device[]>('/devices') })
 export const useDevice = (id: string | undefined) =>
@@ -65,7 +66,7 @@ export async function powerAction(dev: Pick<Device, 'id' | 'name'>, action: Powe
   if (destructive) {
     const ok = await confirmAction({
       title: `${ACTION_LABEL[action]}: ${dev.name}`,
-      message: 'El sistema operativo puede perder datos no guardados. ¿Continuar?',
+      message: t('El sistema operativo puede perder datos no guardados. ¿Continuar?'),
       confirmLabel: ACTION_LABEL[action],
       danger: true,
     })
@@ -73,7 +74,7 @@ export async function powerAction(dev: Pick<Device, 'id' | 'name'>, action: Powe
   }
   try {
     await api.post(`/devices/${dev.id}/power`, { action, confirm: destructive })
-    toast.ok(`${ACTION_LABEL[action]} enviado a ${dev.name}`)
+    toast.ok(t('{action} enviado a {name}', { action: ACTION_LABEL[action], name: dev.name }))
     return true
   } catch (e) {
     toast.error(`${dev.name}: ${errorMessage(e)}`)
@@ -84,17 +85,17 @@ export async function powerAction(dev: Pick<Device, 'id' | 'name'>, action: Powe
 export async function bootAction(dev: Pick<Device, 'id' | 'name' | 'status'>, target: BootTarget): Promise<boolean> {
   const on = dev.status.power_state === 'on'
   const ok = await confirmAction({
-    title: `Arrancar en ${BOOT_LABEL[target]}`,
+    title: t('Arrancar en {target}', { target: BOOT_LABEL[target] }),
     message: on
-      ? `${dev.name} está encendido: se configurará el siguiente arranque y se reiniciará ahora.`
-      : `${dev.name} se encenderá con el arranque configurado.`,
-    confirmLabel: on ? 'Configurar y reiniciar' : 'Configurar y encender',
+      ? t('{name} está encendido: se configurará el siguiente arranque y se reiniciará ahora.', { name: dev.name })
+      : t('{name} se encenderá con el arranque configurado.', { name: dev.name }),
+    confirmLabel: on ? t('Configurar y reiniciar') : t('Configurar y encender'),
     danger: on,
   })
   if (!ok) return false
   try {
     await api.post(`/devices/${dev.id}/boot`, { target, apply_power: true, confirm: true })
-    toast.ok(`Arranque «${BOOT_LABEL[target]}» enviado a ${dev.name}`)
+    toast.ok(t('Arranque «{target}» enviado a {name}', { target: BOOT_LABEL[target], name: dev.name }))
     return true
   } catch (e) {
     toast.error(`${dev.name}: ${errorMessage(e)}`)

@@ -2,7 +2,9 @@ import { Monitor } from 'lucide-react'
 import { useState } from 'react'
 import { Button, ErrorBox, Field, Input } from '@/components/ui'
 import { api } from '@/lib/api'
+import { LangSwitch } from '@/components/Layout'
 import { useAuth } from '@/stores/auth'
+import { t } from '@/lib/i18n'
 
 export function LoginPage() {
   const set = useAuth((s) => s.set)
@@ -31,11 +33,12 @@ export function LoginPage() {
         <div className="flex items-center gap-2">
           <Monitor className="h-6 w-6 text-accent" />
           <h1 className="text-lg font-semibold">AMT Control</h1>
+          <LangSwitch />
         </div>
-        <Field label="Usuario">
+        <Field label={t('Usuario')}>
           <Input autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} />
         </Field>
-        <Field label="Contraseña">
+        <Field label={t('Contraseña')}>
           <Input
             type="password"
             autoComplete="current-password"
@@ -45,7 +48,7 @@ export function LoginPage() {
         </Field>
         <ErrorBox error={error} />
         <Button type="submit" variant="primary" className="w-full" loading={busy} disabled={!username || !password}>
-          Iniciar sesión
+          {t('Iniciar sesión')}
         </Button>
       </form>
     </div>

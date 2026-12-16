@@ -8,6 +8,7 @@ import { useDevices, useGroups } from '@/hooks/queries'
 import { api, errorMessage } from '@/lib/api'
 import type { Group } from '@/lib/types'
 import { useUi } from '@/stores/ui'
+import { t } from '@/lib/i18n'
 
 function GroupForm({ group, onClose }: { group?: Group; onClose: () => void }) {
   const qc = useQueryClient()
@@ -33,7 +34,7 @@ function GroupForm({ group, onClose }: { group?: Group; onClose: () => void }) {
         }
       }
       qc.invalidateQueries()
-      toast.ok('Grupo guardado')
+      toast.ok(t('Grupo guardado'))
       onClose()
     } catch (e) {
       setError(e)
@@ -44,32 +45,32 @@ function GroupForm({ group, onClose }: { group?: Group; onClose: () => void }) {
     <Dialog
       open
       onClose={onClose}
-      title={group ? `Editar grupo ${group.name}` : 'Nuevo grupo'}
+      title={group ? t('Editar grupo {name}', { name: group.name }) : t('Nuevo grupo')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancelar
+            {t('Cancelar')}
           </Button>
           <Button variant="primary" onClick={save} disabled={!name.trim()}>
-            Guardar
+            {t('Guardar')}
           </Button>
         </>
       }
     >
       <div className="space-y-3">
         <div className="flex gap-3">
-          <Field label="Nombre">
+          <Field label={t('Nombre')}>
             <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
           </Field>
           <Field label="Color">
             <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-9 w-12 rounded border border-line bg-bg" />
           </Field>
         </div>
-        <Field label="Descripción">
+        <Field label={t('Descripción')}>
           <Input value={description} onChange={(e) => setDescription(e.target.value)} />
         </Field>
         <div>
-          <div className="mb-1 text-xs font-medium text-muted">Equipos</div>
+          <div className="mb-1 text-xs font-medium text-muted">{t('Equipos')}</div>
           <div className="max-h-60 space-y-1 overflow-auto rounded border border-line p-2">
             {devices.data?.map((d) => (
               <label key={d.id} className="flex items-center gap-2 text-sm">
@@ -97,7 +98,7 @@ export function GroupsPage() {
   const [editing, setEditing] = useState<Group | 'new' | null>(null)
 
   const remove = async (g: Group) => {
-    if (!(await confirmAction({ title: `Eliminar grupo ${g.name}`, message: 'Los equipos no se borran, solo se quitan del grupo.', danger: true, confirmLabel: 'Eliminar' }))) return
+    if (!(await confirmAction({ title: t('Eliminar grupo {name}', { name: g.name }), message: t('Los equipos no se borran, solo se quitan del grupo.'), danger: true, confirmLabel: t('Eliminar') }))) return
     try {
       await api.del(`/groups/${g.id}`)
       qc.invalidateQueries()
@@ -109,17 +110,17 @@ export function GroupsPage() {
   return (
     <div>
       <PageHeader
-        title="Grupos"
+        title={t('Grupos')}
         actions={
           <Button variant="primary" onClick={() => setEditing('new')}>
-            <Plus className="h-4 w-4" /> Nuevo grupo
+            <Plus className="h-4 w-4" /> {t('Nuevo grupo')}
           </Button>
         }
       />
       <div className="grid gap-3 p-6 md:grid-cols-2 xl:grid-cols-3">
         {groups.data?.length === 0 && (
           <Card className="md:col-span-2 xl:col-span-3">
-            <Empty>No hay grupos. Crea uno para agrupar equipos (aula, planta…).</Empty>
+            <Empty>{t('No hay grupos. Crea uno para agrupar equipos (aula, planta…).')}</Empty>
           </Card>
         )}
         {groups.data?.map((g) => (
@@ -127,16 +128,16 @@ export function GroupsPage() {
             <div className="flex items-center gap-2">
               <span className="h-3 w-3 rounded-full" style={{ background: g.color }} />
               <span className="flex-1 font-medium">{g.name}</span>
-              <Button size="icon" variant="ghost" onClick={() => setEditing(g)} title="Editar">
+              <Button size="icon" variant="ghost" onClick={() => setEditing(g)} title={t('Editar')}>
                 <Pencil className="h-4 w-4" />
               </Button>
-              <Button size="icon" variant="ghost" onClick={() => remove(g)} title="Eliminar">
+              <Button size="icon" variant="ghost" onClick={() => remove(g)} title={t('Eliminar')}>
                 <Trash2 className="h-4 w-4" />
               </Button>
             </div>
             {g.description && <p className="mt-1 text-sm text-muted">{g.description}</p>}
             <div className="mt-3 flex items-center justify-between text-sm">
-              <span className="text-muted">{g.device_count} equipo(s)</span>
+              <span className="text-muted">{t('{n} equipo(s)', { n: g.device_count })}</span>
               <Button
                 size="sm"
                 disabled={!g.device_count}
