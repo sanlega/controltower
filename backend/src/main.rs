@@ -94,9 +94,23 @@ async fn run(cfg: Config) -> Result<(), String> {
         .map_err(|e| format!("no se pudo escuchar en {}: {e}", cfg.bind))?;
     tracing::info!(bind = %cfg.bind, "escuchando");
     axum::serve(listener, app)
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
+        .with_graceful_shutdown(shutdown_signal())
         .await
         .map_err(|e| e.to_string())
+}
+
+/// Ctrl+C, or SIGTERM from `docker stop` / Dokploy.
+async fn shutdown_signal() {
+    #[cfg(unix)]
+    {
+        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("no se pudo instalar el manejador de SIGTERM");
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = term.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = tokio::signal::ctrl_c().await;
+    tracing::info!("apagando");
 }

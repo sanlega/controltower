@@ -1,0 +1,275 @@
+//! Integration tests: run the real binary against a temporary database and drive the HTTP API.
+//! No AMT hardware is involved; hardware validation is documented in docs/troubleshooting.md.
+
+use std::net::TcpListener;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::time::Duration;
+
+use reqwest::StatusCode;
+use serde_json::{Value, json};
+
+const ADMIN_PW: &str = "integration-pw-123";
+const AMT_PW: &str = "amt-secret-Zq81";
+
+struct Server {
+    child: Child,
+    base: String,
+    _dir: TempDir,
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+struct TempDir(PathBuf);
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn temp_dir() -> TempDir {
+    let p = std::env::temp_dir().join(format!("amt-it-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(p.join("static")).unwrap();
+    std::fs::write(
+        p.join("static/index.html"),
+        "<!doctype html><title>t</title>",
+    )
+    .unwrap();
+    TempDir(p)
+}
+
+fn base_cmd(dir: &TempDir, port: u16) -> Command {
+    let d = dir.0.to_string_lossy().replace('\\', "/");
+    let mut c = Command::new(env!("CARGO_BIN_EXE_amt-control"));
+    c.env_clear()
+        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .env(
+            "SYSTEMROOT",
+            std::env::var("SYSTEMROOT").unwrap_or_default(),
+        )
+        .env("APP_BIND", format!("127.0.0.1:{port}"))
+        .env("APP_BASE_URL", format!("http://127.0.0.1:{port}"))
+        .env("DATABASE_URL", format!("sqlite://{d}/amt.db"))
+        .env("STATIC_DIR", format!("{d}/static"))
+        .env("MEDIA_STORAGE_PATH", format!("{d}/images"))
+        .env("ADMIN_USERNAME", "admin")
+        .env("ADMIN_PASSWORD", ADMIN_PW)
+        // 32 zero bytes, test only.
+        .env(
+            "ENCRYPTION_KEY",
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        )
+        .env("AMT_ALLOWED_CIDRS", "10.250.0.0/24")
+        .env("AMT_POLL_INTERVAL_SECONDS", "3600")
+        .env("RUST_LOG", "warn")
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    c
+}
+
+fn free_port() -> u16 {
+    TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+async fn start() -> Server {
+    let dir = temp_dir();
+    let port = free_port();
+    let child = base_cmd(&dir, port).spawn().unwrap();
+    let base = format!("http://127.0.0.1:{port}");
+    let s = Server {
+        child,
+        base,
+        _dir: dir,
+    };
+    for _ in 0..100 {
+        if reqwest::get(format!("{}/healthz", s.base)).await.is_ok() {
+            return s;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("server did not start");
+}
+
+struct Client {
+    http: reqwest::Client,
+    base: String,
+    cookie: String,
+    csrf: String,
+}
+
+impl Client {
+    async fn login(base: &str) -> Client {
+        let http = reqwest::Client::new();
+        let r = http
+            .post(format!("{base}/api/v1/auth/login"))
+            .header("origin", base)
+            .header("content-type", "application/json")
+            .body(json!({"username": "admin", "password": ADMIN_PW}).to_string())
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), StatusCode::OK);
+        let set_cookie = r.headers()["set-cookie"].to_str().unwrap().to_string();
+        assert!(
+            set_cookie.contains("HttpOnly"),
+            "session cookie must be HttpOnly"
+        );
+        assert!(set_cookie.contains("SameSite=Strict"));
+        let cookie = set_cookie.split(';').next().unwrap().to_string();
+        let body: Value = serde_json::from_str(&r.text().await.unwrap()).unwrap();
+        let csrf = body["csrf_token"].as_str().unwrap().to_string();
+        Client {
+            http,
+            base: base.to_string(),
+            cookie,
+            csrf,
+        }
+    }
+
+    async fn send(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        body: Option<Value>,
+        csrf: bool,
+    ) -> (StatusCode, Value) {
+        let mut rq = self
+            .http
+            .request(method, format!("{}/api/v1{path}", self.base))
+            .header("cookie", &self.cookie)
+            .header("origin", &self.base);
+        if csrf {
+            rq = rq.header("x-csrf-token", &self.csrf);
+        }
+        if let Some(b) = body {
+            rq = rq
+                .header("content-type", "application/json")
+                .body(b.to_string());
+        }
+        let r = rq.send().await.unwrap();
+        let st = r.status();
+        let text = r.text().await.unwrap();
+        (
+            st,
+            serde_json::from_str(&text).unwrap_or(Value::String(text)),
+        )
+    }
+}
+
+#[tokio::test]
+async fn auth_csrf_devices_and_policy() {
+    let s = start().await;
+    let http = reqwest::Client::new();
+
+    // Anonymous access is rejected everywhere, including WebSockets.
+    for p in [
+        "/api/v1/devices",
+        "/api/v1/overview",
+        "/api/v1/audit",
+        "/api/v1/ws/events",
+    ] {
+        let r = http.get(format!("{}{p}", s.base)).send().await.unwrap();
+        assert_eq!(r.status(), StatusCode::UNAUTHORIZED, "{p}");
+    }
+
+    // Wrong password.
+    let r = http
+        .post(format!("{}/api/v1/auth/login", s.base))
+        .header("content-type", "application/json")
+        .body(json!({"username": "admin", "password": "nope-nope-nope"}).to_string())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+
+    let c = Client::login(&s.base).await;
+
+    // Mutations need the CSRF header.
+    let dev =
+        json!({"name": "pc-1", "host": "192.168.77.5", "username": "admin", "password": AMT_PW});
+    let (st, _) = c
+        .send(reqwest::Method::POST, "/devices", Some(dev.clone()), false)
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    // Destination outside AMT_ALLOWED_CIDRS is refused (also re-checked at connect time).
+    let (st, err) = c
+        .send(reqwest::Method::POST, "/devices", Some(dev), true)
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{err}");
+    assert!(
+        err.to_string().contains("fuera de las redes permitidas"),
+        "{err}"
+    );
+
+    let dev =
+        json!({"name": "pc-1", "host": "10.250.0.9", "username": "admin", "password": AMT_PW});
+    let (st, created) = c
+        .send(reqwest::Method::POST, "/devices", Some(dev), true)
+        .await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let id = created["id"].as_str().unwrap().to_string();
+
+    // The AMT password is never returned.
+    let (st, list) = c.send(reqwest::Method::GET, "/devices", None, false).await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(
+        !list.to_string().contains(AMT_PW),
+        "password leaked in device list"
+    );
+
+    // Destructive power actions need explicit confirmation.
+    let (st, _) = c
+        .send(
+            reqwest::Method::POST,
+            &format!("/devices/{id}/power"),
+            Some(json!({"action": "off"})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // KVM WebSocket requires a valid single-use token.
+    let r = http
+        .get(format!("{}/api/v1/ws/kvm/nope?token=bad", s.base))
+        .header("cookie", &c.cookie)
+        .send()
+        .await
+        .unwrap();
+    assert!(r.status().is_client_error());
+
+    // Audit trail records the device creation, without secrets.
+    let (st, audit) = c.send(reqwest::Method::GET, "/audit", None, false).await;
+    assert_eq!(st, StatusCode::OK);
+    let a = audit.to_string();
+    assert!(a.contains("device.create"), "{a}");
+    assert!(!a.contains(AMT_PW) && !a.contains(ADMIN_PW));
+
+    // Logout invalidates the session.
+    let (st, _) = c
+        .send(reqwest::Method::POST, "/auth/logout", Some(json!({})), true)
+        .await;
+    assert!(st.is_success());
+    let (st, _) = c.send(reqwest::Method::GET, "/devices", None, false).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn invalid_config_fails_with_clear_error() {
+    let dir = temp_dir();
+    let out = base_cmd(&dir, free_port())
+        .env_remove("ENCRYPTION_KEY")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("ENCRYPTION_KEY"));
+}

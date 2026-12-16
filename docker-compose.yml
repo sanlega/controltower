@@ -1,0 +1,44 @@
+# AMT Control. Secrets come from .env (copy .env.example); never put them here.
+# By default the port is published only on 127.0.0.1: expose it to your tailnet with
+# `tailscale serve` (see docs/deployment.md), never on 0.0.0.0 or with Funnel.
+services:
+  amt-control:
+    build: .
+    image: amt-control:latest
+    container_name: amt-control
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      APP_BIND: 0.0.0.0:8080
+      DATABASE_URL: sqlite:///data/amt.db
+      MEDIA_STORAGE_PATH: /data/images
+      STATIC_DIR: /app/static
+    ports:
+      - "127.0.0.1:${HOST_PORT:-8080}:8080"
+    volumes:
+      - amt-data:/data
+    networks:
+      - amt
+    healthcheck:
+      test: ["CMD", "amt-control", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: "${AMT_CPU_LIMIT:-2}"
+          memory: ${AMT_MEMORY_LIMIT:-512M}
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+
+volumes:
+  amt-data:
+
+networks:
+  amt:
+    driver: bridge

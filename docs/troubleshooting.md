@@ -1,0 +1,45 @@
+# Resolución de problemas
+
+| Síntoma | Causa probable | Qué hacer |
+|---|---|---|
+| «Credenciales incorrectas» | Usuario/contraseña AMT | Edita el equipo; la contraseña vacía conserva la actual |
+| «Tiempo agotado» / «AMT sin conexión» | Equipo sin corriente, red, firewall | Ping a la IP; comprueba 16992 desde el host Docker |
+| «fuera de las redes permitidas» | IP fuera de `AMT_ALLOWED_CIDRS` | Amplía la variable y reinicia |
+| KVM: «KVM desactivado» | KVM deshabilitado en AMT | Ficha del equipo → «Activar KVM y redirección» |
+| KVM negro 800×600 y se corta a ~30 s | **El equipo no tiene monitor**: la iGPU no genera imagen | Conecta un monitor o un emulador HDMI/DisplayPort (dummy plug) |
+| KVM: «Ocupado» | AMT admite una sola sesión KVM por equipo | «Tomar el control» cierra la otra sesión |
+| SOL conecta pero no muestra nada | Ni la BIOS ni el SO escriben en el puerto serie | Activa la redirección de consola serie en la BIOS o un `getty` en el SO |
+| Medio virtual: nivel 3 nunca se activa | El equipo no está leyendo del dispositivo | Usa «Arrancar desde este medio» o selecciónalo en el menú de arranque |
+| Arranque a BIOS no entra | Override no aplicado por el firmware | Mira la auditoría (`boot.*`) y repite; algunos firmwares requieren apagado completo |
+
+Los motivos de cierre de KVM/SOL aparecen en la consola y en «Eventos y auditoría» (`kvm.session.end`).
+
+## Validación con hardware
+
+Solo en la LAN del usuario, nunca en CI. Herramientas (`backend/examples/`):
+
+```sh
+# Descubrimiento, capacidades y (con `enable`) activación de KVM/redirección
+AMT_HOST=192.168.1.105 AMT_PASSWORD=... cargo run --example probe -- [enable] [kvm]
+# Volcar una clase WS-Man
+ENUM=CIM_KVMRedirectionSAP AMT_HOST=... AMT_PASSWORD=... cargo run --example probe
+# Sesión KVM directa contra AMT (sin navegador ni puente) con registro de mensajes
+AMT_HOST=... AMT_PASSWORD=... SECS=40 ENC=0,-223 KEEPALIVE=1 MOUSE=1 cargo run --example kvmloop
+```
+
+Pasa la contraseña por variable de entorno; no la escribas en ficheros del repo.
+
+### Resultados (HP EliteDesk 800 G3 Mini, AMT 11.8.50, ACM, 2026-12-16)
+
+| Prueba | Resultado |
+|---|---|
+| Conexión WS-Man Digest, capacidades, estado | ✅ |
+| Activar KVM y listener de redirección | ✅ (estaban desactivados) |
+| Inventario (modelo, serie, BIOS, CPU, RAM, MAC, disco) | ✅ |
+| Log de eventos AMT (vacío) | ✅ |
+| Reset con confirmación de estado final | ✅ |
+| Arranque a BIOS (override verificado + reset) | ✅ aceptado y verificado en AMT; la imagen no se pudo ver (sin monitor) |
+| KVM: autenticación, RFB, primer frame en < 1 s, puente a noVNC | ✅ |
+| KVM con imagen real | ⏳ pendiente: el equipo no tiene monitor (AMT envía negro y corta a ~28 s) |
+| SOL: sesión abierta y estable | ✅ (sin datos: el puerto serie no se usa) |
+| IDE-R: niveles 1 y 2 (redirección y dispositivo en firmware) | ✅; nivel 3 y arranque desde imagen pendientes |

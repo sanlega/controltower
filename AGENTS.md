@@ -9,9 +9,11 @@ Rust (Axum/Tokio/SQLx-SQLite) backend serves a React SPA. Spec: `docs/spec.md`.
   - `src/redirection/` AMT redirection protocol (`protocol.rs`), KVM RFB bridge (`kvm.rs`, `rfb.rs`, `keymap.rs`), SOL (`sol.rs`), USB-R/IDE-R (`ider.rs`).
   - `src/api/` routes; `src/devices/` CRUD + ops; `src/auth/`, `src/security/`, `src/sessions/`, `src/bulk/`, `src/media/`, `src/monitoring/`, `src/audit/`.
   - `migrations/` versioned SQLite migrations (never edit an applied one; add a new file).
-  - `examples/probe.rs` — manual probe against real hardware (not a test).
+  - `examples/probe.rs`, `examples/kvmloop.rs` — manual probes against real hardware (not tests).
+  - `tests/api.rs` — integration tests: runs the real binary on a temp DB (no hardware).
 - `frontend/` — Vite + React + TS + Tailwind; built into `frontend/dist`, served by the backend (`STATIC_DIR`).
 - `docs/` — architecture, protocols, deployment, troubleshooting, compatibility.
+- `Dockerfile`, `docker-compose.yml` — single image (node build → rust release → debian-slim, non-root, `/data`).
 
 ## Verify
 Run all of these before saying a change is done:
