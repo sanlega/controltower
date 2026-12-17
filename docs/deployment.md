@@ -113,6 +113,16 @@ curl -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
      -d '{"action":"on","confirm":true}' https://ssm.example/api/v1/devices/<id>/power
 ```
 
+### Agentes de IA (MCP)
+
+`POST /mcp` es un servidor MCP (Streamable HTTP, sin estado) con el mismo token de API. Cada herramienta es una llamada a la API REST con ese token, así que aplican el rol, las redes permitidas, los `confirm` y la auditoría. Herramientas: `list_devices`, `device_status`, `device_inventory`, `device_events`, `power`, `boot`, `wake_on_lan`, `list_images`, `mount_image`, `unmount_image`, `pxe_status`, `pxe_assign`, `pxe_log` y `api` (cualquier otra ruta de `/api/v1`). Con un token de **Lector** la IA solo consulta; con **Operador** también enciende, apaga, arranca y monta imágenes.
+
+```sh
+claude mcp add --transport http amt-control https://ssm.example/mcp --header "Authorization: Bearer amtc_…"
+```
+
+Si el dominio pasa por Cloudflare Access u otra autenticación delante, el cliente MCP también tiene que superarla (o conéctalo por la LAN/Tailscale).
+
 Acciones de energía: `on`, `off`, `reset`, `power_cycle`, `graceful_off`, `graceful_reset`. El estado está en `status.power_state` de `GET /devices/<id>` (`on`, `off`, `sleep`, `hibernate`, `unknown`).
 
 Home Assistant (`configuration.yaml`; crea un token de rol **Operador** y guárdalo en `secrets.yaml` como `amt_token: "Bearer amtc_…"`):

@@ -72,6 +72,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .nest("/api/v1", crate::api::routes())
         .route("/healthz", axum::routing::get(|| async { "ok" }))
+        .route("/mcp", axum::routing::post(crate::mcp::handle))
         .fallback_service(spa)
         .layer(
             tower_http::set_header::SetResponseHeaderLayer::if_not_present(

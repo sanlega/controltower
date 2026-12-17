@@ -11,6 +11,8 @@ import { type Role, useAuth } from '@/stores/auth'
 type Token = { id: string; name: string; role: Role; created_at: string; last_used_at: string | null }
 const ORDER: Role[] = ['viewer', 'operator', 'admin']
 
+const mcpCmd = (token: string) => `claude mcp add --transport http amt-control ${location.origin}/mcp --header "Authorization: Bearer ${token}"`
+
 /** Own API tokens (scripts, Home Assistant). The secret is shown once, right after creating it. */
 export function TokensCard() {
   const qc = useQueryClient()
@@ -55,6 +57,9 @@ export function TokensCard() {
         <p className="text-xs text-muted">
           {t('Para scripts y Home Assistant: cabecera «Authorization: Bearer <token>». El token actúa como tú, con el rol que elijas (nunca más que el tuyo). Ejemplos en docs/deployment.md.')}
         </p>
+        <p className="text-xs text-muted">
+          {t('Para agentes de IA (MCP): servidor HTTP en {url} con la misma cabecera. Con un token de operador la IA puede encender, apagar, arrancar y montar imágenes.', { url: `${location.origin}/mcp` })}
+        </p>
         {created && (
           <div className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
             <p>{t('Cópialo ahora: no se volverá a mostrar.')}</p>
@@ -66,6 +71,13 @@ export function TokensCard() {
                 title={t('Copiar')}
                 onClick={() => navigator.clipboard.writeText(created).then(() => toast.ok(t('Copiado')))}
               >
+                <Copy className="h-4 w-4" />
+              </Button>
+            </div>
+            <p className="text-xs text-muted">{t('Para conectarlo a Claude Code:')}</p>
+            <div className="flex gap-2">
+              <code className="flex-1 break-all rounded bg-panel-2 px-2 py-1 font-mono text-xs">{mcpCmd(created)}</code>
+              <Button size="icon" variant="ghost" title={t('Copiar')} onClick={() => navigator.clipboard.writeText(mcpCmd(created)).then(() => toast.ok(t('Copiado')))}>
                 <Copy className="h-4 w-4" />
               </Button>
             </div>

@@ -7,6 +7,7 @@ Rust (Axum/Tokio/SQLx-SQLite) backend serves a React SPA. Spec: `docs/spec.md`.
 - `backend/` — Rust crate `amt-control` (lib + bin).
   - `src/amt/` WS-Man client (`wsman.rs`, in-house Digest in `digest.rs`, XML tree in `xml.rs`), power, boot, capabilities/KVM enable, inventory, events.
   - `src/redirection/` AMT redirection protocol (`protocol.rs`), KVM RFB bridge (`kvm.rs`, `rfb.rs`, `keymap.rs`), SOL (`sol.rs`), USB-R/IDE-R (`ider.rs`).
+  - `src/mcp.rs` MCP server at `POST /mcp` (API token auth; each tool = one REST call).
   - `src/api/` routes; `src/devices/` CRUD + ops; `src/auth/`, `src/security/`, `src/sessions/`, `src/bulk/`, `src/media/`, `src/monitoring/`, `src/audit/`.
   - `migrations/` versioned SQLite migrations (never edit an applied one; add a new file).
   - `examples/probe.rs`, `examples/kvmloop.rs` — manual probes against real hardware (not tests).

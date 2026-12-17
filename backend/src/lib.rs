@@ -12,6 +12,7 @@ pub mod db;
 pub mod devices;
 pub mod discovery;
 pub mod error;
+pub mod mcp;
 pub mod media;
 pub mod monitoring;
 pub mod notify;

@@ -718,4 +718,7 @@ export const en: Record<string, string> = {
     "The PXE service (amt-pxe) is not running: redeploy with the current docker-compose.yml.",
   "El servicio PXE no está en la red de la LAN (necesita network_mode: host): los equipos no lo verán.":
     "The PXE service is not on the LAN (it needs network_mode: host): machines will not see it.",
+  "Para agentes de IA (MCP): servidor HTTP en {url} con la misma cabecera. Con un token de operador la IA puede encender, apagar, arrancar y montar imágenes.":
+    "For AI agents (MCP): HTTP server at {url} with the same header. With an operator token the AI can power on, power off, boot and mount images.",
+  "Para conectarlo a Claude Code:": "To connect it to Claude Code:",
 };

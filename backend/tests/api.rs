@@ -1350,3 +1350,134 @@ async fn pxe_assignment_serves_keyed_boot_script_once() {
         .await;
     assert_eq!(st, StatusCode::NO_CONTENT);
 }
+
+#[tokio::test]
+async fn mcp_tools_run_through_the_api_with_the_token_role() {
+    let s = start().await;
+    let c = Client::login(&s.base).await;
+    let token = |role: &'static str| {
+        let c = &c;
+        async move {
+            let t = c
+                .send(
+                    reqwest::Method::POST,
+                    "/tokens",
+                    Some(json!({"name": role, "role": role})),
+                    true,
+                )
+                .await
+                .1;
+            t["token"].as_str().unwrap().to_string()
+        }
+    };
+    let (op, viewer) = (token("operator").await, token("viewer").await);
+    let rpc = |tok: Option<String>, body: Value| {
+        let mut rq = reqwest::Client::new()
+            .post(format!("{}/mcp", s.base))
+            .header("content-type", "application/json")
+            .body(body.to_string());
+        if let Some(t) = tok {
+            rq = rq.bearer_auth(t);
+        }
+        async move {
+            let r = rq.send().await.unwrap();
+            let st = r.status();
+            (st, r.json::<Value>().await.unwrap_or(Value::Null))
+        }
+    };
+    let call = |name: &str, args: Value| json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": name, "arguments": args}});
+
+    assert_eq!(
+        rpc(None, json!({"jsonrpc": "2.0", "id": 1, "method": "ping"}))
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        rpc(
+            Some("amtc_wrong".into()),
+            json!({"jsonrpc": "2.0", "id": 1, "method": "ping"})
+        )
+        .await
+        .0,
+        StatusCode::UNAUTHORIZED
+    );
+
+    let (st, init) = rpc(Some(op.clone()), json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
+    let (st, _) = rpc(
+        Some(op.clone()),
+        json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+    )
+    .await;
+    assert_eq!(st, StatusCode::ACCEPTED);
+
+    let list = rpc(
+        Some(op.clone()),
+        json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
+    )
+    .await
+    .1;
+    let names: Vec<&str> = list["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        names.contains(&"list_devices")
+            && names.contains(&"power")
+            && names.contains(&"pxe_assign")
+    );
+
+    let r = rpc(Some(op.clone()), call("list_devices", json!({})))
+        .await
+        .1;
+    assert_eq!(r["result"]["isError"], false, "{r}");
+    assert!(
+        r["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with('[')
+    );
+
+    // Missing confirm is refused by the API itself; unknown device is an error result.
+    let r = rpc(
+        Some(op.clone()),
+        call("power", json!({"device_id": "nope", "action": "off"})),
+    )
+    .await
+    .1;
+    assert_eq!(r["result"]["isError"], true, "{r}");
+    // A viewer token cannot change power, through MCP either.
+    let r = rpc(
+        Some(viewer.clone()),
+        call("power", json!({"device_id": "nope", "action": "on"})),
+    )
+    .await
+    .1;
+    assert_eq!(r["result"]["isError"], true);
+    assert!(
+        r["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("rol"),
+        "{r}"
+    );
+    // Tokens can't manage the account through the generic tool.
+    let r = rpc(
+        Some(op.clone()),
+        call("api", json!({"method": "GET", "path": "/tokens"})),
+    )
+    .await
+    .1;
+    assert_eq!(r["result"]["isError"], true);
+    let r = rpc(
+        Some(op),
+        call("api", json!({"method": "GET", "path": "/overview"})),
+    )
+    .await
+    .1;
+    assert_eq!(r["result"]["isError"], false, "{r}");
+}
