@@ -151,3 +151,138 @@ pub async fn enable_redirection(c: &WsmanClient) -> Result<Capabilities, AmtErro
     }
     Ok(after)
 }
+
+/// Changes to AMT's own configuration; `None` leaves a setting as it is.
+#[derive(Debug, Default, Clone, serde::Deserialize)]
+pub struct AmtConfig {
+    pub sol: Option<bool>,
+    pub ider: Option<bool>,
+    pub kvm: Option<bool>,
+    /// User consent: "none" | "kvm" | "all".
+    pub opt_in: Option<String>,
+    /// KVM session timeout in minutes (1–65535).
+    pub kvm_session_timeout_min: Option<u32>,
+}
+
+fn opt_in_value(s: &str) -> Option<u32> {
+    match s {
+        "none" => Some(0),
+        "kvm" => Some(1),
+        "all" => Some(0xFFFF_FFFF),
+        _ => None,
+    }
+}
+
+/// Apply `cfg`, then read everything back and check AMT kept each requested value.
+pub async fn configure(c: &WsmanClient, cfg: &AmtConfig) -> Result<Capabilities, AmtError> {
+    let opt_in = match cfg.opt_in.as_deref() {
+        Some(s) => Some(
+            opt_in_value(s)
+                .ok_or_else(|| AmtError::Unsupported(format!("consentimiento desconocido: {s}")))?,
+        ),
+        None => None,
+    };
+    if let Some(t) = cfg.kvm_session_timeout_min
+        && !(1..=65535).contains(&t)
+    {
+        return Err(AmtError::Unsupported(
+            "el tiempo de sesión KVM va de 1 a 65535 minutos".into(),
+        ));
+    }
+    let before = discover(c).await?;
+
+    if opt_in.is_some_and(|v| Some(v) != before.opt_in_required) {
+        if before.provisioning_mode == Some(4) {
+            return Err(AmtError::Unsupported(
+                "en modo CCM AMT exige siempre consentimiento; solo en ACM se puede cambiar".into(),
+            ));
+        }
+        let mut o = c.get("IPS_OptInService", &[]).await?;
+        o.set_text("OptInRequired", &opt_in.unwrap_or_default().to_string());
+        c.put("IPS_OptInService", &[], &o).await?;
+    }
+
+    let sol = cfg.sol.unwrap_or(before.sol_enabled);
+    let ider = cfg.ider.unwrap_or(before.ider_enabled);
+    if sol != before.sol_enabled || ider != before.ider_enabled {
+        // 32768 none, +1 IDER, +2 SOL.
+        let state = 32768 + u32::from(ider) + 2 * u32::from(sol);
+        c.invoke(
+            "AMT_RedirectionService",
+            "RequestStateChange",
+            &[],
+            &format!("<h:RequestedState>{state}</h:RequestedState>"),
+        )
+        .await?;
+    }
+    let want_kvm = cfg.kvm.unwrap_or(before.kvm_enabled);
+    // The listener carries SOL, IDE-R and Intel-port KVM: keep it on while any of them is on.
+    let want_listener = sol || ider || want_kvm;
+    if want_listener != before.redirection_listener {
+        let mut r = c.get("AMT_RedirectionService", &[]).await?;
+        r.set_text("ListenerEnabled", &want_listener.to_string());
+        c.put("AMT_RedirectionService", &[], &r).await?;
+    }
+    if want_kvm != before.kvm_enabled {
+        if want_kvm && before.kvm_enabled_by_mebx == Some(false) {
+            return Err(AmtError::Unsupported(
+                "KVM deshabilitado en MEBx; requiere cambio presencial".into(),
+            ));
+        }
+        c.invoke(
+            "CIM_KVMRedirectionSAP",
+            "RequestStateChange",
+            &[],
+            &format!(
+                "<h:RequestedState>{}</h:RequestedState>",
+                if want_kvm { 2 } else { 3 }
+            ),
+        )
+        .await?;
+    }
+    if let Some(t) = cfg.kvm_session_timeout_min
+        && Some(t) != before.kvm_session_timeout_min
+    {
+        let mut k = c.get("IPS_KVMRedirectionSettingData", &[]).await?;
+        k.set_text("SessionTimeout", &t.to_string());
+        c.put("IPS_KVMRedirectionSettingData", &[], &k).await?;
+    }
+
+    let after = discover(c).await?;
+    let mut wrong = Vec::new();
+    if after.sol_enabled != sol {
+        wrong.push("SOL");
+    }
+    if after.ider_enabled != ider {
+        wrong.push("IDE-R");
+    }
+    if after.kvm_enabled != want_kvm {
+        wrong.push("KVM");
+    }
+    if opt_in.is_some() && after.opt_in_required != opt_in {
+        wrong.push("consentimiento");
+    }
+    if cfg.kvm_session_timeout_min.is_some()
+        && after.kvm_session_timeout_min != cfg.kvm_session_timeout_min
+    {
+        wrong.push("tiempo de sesión KVM");
+    }
+    if !wrong.is_empty() {
+        return Err(AmtError::Protocol(format!(
+            "AMT aceptó los cambios pero no se aplicaron: {}",
+            wrong.join(", ")
+        )));
+    }
+    Ok(after)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn opt_in_values() {
+        assert_eq!(super::opt_in_value("none"), Some(0));
+        assert_eq!(super::opt_in_value("kvm"), Some(1));
+        assert_eq!(super::opt_in_value("all"), Some(u32::MAX));
+        assert_eq!(super::opt_in_value("x"), None);
+    }
+}

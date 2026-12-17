@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Cpu, Disc3, Monitor, Pencil, PlugZap, RefreshCw, ShieldCheck, Terminal, Trash2, TriangleAlert } from 'lucide-react'
+import { Cpu, Disc3, Monitor, Pencil, PlugZap, RefreshCw, Settings2, ShieldCheck, Terminal, Trash2, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { BootMenu, PowerMenu } from '@/components/DeviceActions'
@@ -13,6 +13,7 @@ import type { AmtEvent, Device, Inventory } from '@/lib/types'
 import { AMT_STATE_LABEL, formatDate, POWER_LABEL, timeAgo } from '@/lib/utils'
 import { InventoryDetails } from './Inventory'
 import { HistoryCard } from '@/features/history/HistoryCard'
+import { AmtConfigDialog } from '@/features/amtconfig/AmtConfigDialog'
 import { t } from '@/lib/i18n'
 
 function Row({ k, v }: { k: string; v: React.ReactNode }) {
@@ -135,6 +136,7 @@ function CapabilitiesCard({ d }: { d: Device }) {
     }
   }
   const needsEnable = c && (!c.kvm_enabled || !c.redirection_listener)
+  const [configuring, setConfiguring] = useState(false)
   return (
     <Card>
       <CardHeader
@@ -153,6 +155,7 @@ function CapabilitiesCard({ d }: { d: Device }) {
           <Row k={t('Versión AMT')} v={c.amt_version} />
           <Row k={t('Provisión')} v={c.provisioning_mode_name} />
           <Row k={t('Consentimiento de usuario')} v={c.opt_in_required == null ? '?' : c.opt_in_required === 0 ? t('No requerido') : t('Requerido')} />
+          {c.kvm_session_timeout_min != null && <Row k={t('Tiempo de sesión KVM (minutos)')} v={c.kvm_session_timeout_min} />}
           <Row k={t('Listener de redirección')} v={yes(c.redirection_listener)} />
           <Row k="KVM" v={yes(c.kvm_enabled)} />
           <Row k="SOL" v={yes(c.sol_enabled)} />
@@ -169,9 +172,13 @@ function CapabilitiesCard({ d }: { d: Device }) {
               {t('Activar KVM y redirección')}
             </Button>
           )}
+          <Button className="mt-2 w-full" variant="outline" onClick={() => setConfiguring(true)}>
+            <Settings2 className="h-4 w-4" /> {t('Configurar AMT')}
+          </Button>
           <div className="mt-1 text-[11px] text-muted">{t('Actualizado {when}', { when: timeAgo(d.capabilities_updated_at) })}</div>
         </div>
       )}
+      {configuring && <AmtConfigDialog d={d} onClose={() => setConfiguring(false)} />}
     </Card>
   )
 }

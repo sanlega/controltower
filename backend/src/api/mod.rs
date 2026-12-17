@@ -49,6 +49,7 @@ pub fn routes() -> Router<AppState> {
         .route("/devices/{id}/boot", post(ops::post_boot))
         .route("/devices/{id}/wol", post(devices::wol::post_wol))
         .route("/devices/{id}/kvm/enable", post(ops::kvm_enable))
+        .route("/devices/{id}/amt-config", patch(ops::amt_config))
         .route(
             "/devices/{id}/kvm/sessions",
             get(list_sessions).post(create_kvm_session),

@@ -670,3 +670,39 @@ pub async fn kvm_enable(
         }
     }
 }
+
+/// PATCH /devices/{id}/amt-config — change AMT's redirection/KVM/consent settings.
+pub async fn amt_config(
+    State(st): State<AppState>,
+    u: AuthUser,
+    Path(id): Path<String>,
+    Json(cfg): Json<capabilities::AmtConfig>,
+) -> ApiResult<Json<Value>> {
+    let (c, row) = st.devices.client(&id).await?;
+    let h = st.devices.handle(&id);
+    let _g = h.op.try_lock().map_err(|_| {
+        ApiError::conflict("busy", "hay otra operación en curso en este dispositivo")
+    })?;
+    let corr = uuid::Uuid::new_v4().to_string();
+    let details = json!({
+        "sol": cfg.sol, "ider": cfg.ider, "kvm": cfg.kvm, "opt_in": cfg.opt_in,
+        "kvm_session_timeout_min": cfg.kvm_session_timeout_min,
+    });
+    let r = capabilities::configure(&c, &cfg).await;
+    audit::record(
+        &st.db,
+        Some(&u.username),
+        Some((&id, &row.name)),
+        "amt.configure",
+        if r.is_ok() { "success" } else { "failure" },
+        r.as_ref().err().map(|e| e.code()),
+        &corr,
+        Some(details),
+    )
+    .await;
+    let caps = r?;
+    save_caps(&st, &id, &caps).await?;
+    Ok(Json(
+        serde_json::to_value(caps).map_err(ApiError::internal)?,
+    ))
+}

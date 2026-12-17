@@ -502,4 +502,23 @@ export const en: Record<string, string> = {
   "Ya añadido: {name}": "Already added: {name}",
   "Buscar en la red": "Find on network",
   Añadir: "Add",
+  "Configuración de AMT aplicada": "AMT configuration applied",
+  "Configurar AMT en {name}": "Configure AMT on {name}",
+  Aplicar: "Apply",
+  "Escritorio remoto (pantalla, teclado y ratón).":
+    "Remote desktop (screen, keyboard and mouse).",
+  "Consola serie: BIOS y consolas de texto.":
+    "Serial console: BIOS and text consoles.",
+  "Montar imágenes ISO/IMG como unidad virtual.":
+    "Mount ISO/IMG images as a virtual drive.",
+  "En modo CCM AMT lo exige siempre; solo se puede cambiar en ACM.":
+    "In CCM mode AMT always requires it; it can only be changed in ACM.",
+  "Si se exige, alguien junto al equipo debe leer un código en pantalla para cada sesión.":
+    "When required, someone at the machine must read an on-screen code for each session.",
+  "Solo para KVM": "KVM only",
+  "Para toda la redirección": "All redirection",
+  "Tiempo de sesión KVM (minutos)": "KVM session timeout (minutes)",
+  "AMT corta la sesión KVM tras este tiempo sin actividad.":
+    "AMT ends the KVM session after this long without activity.",
+  "Configurar AMT": "Configure AMT",
 };
