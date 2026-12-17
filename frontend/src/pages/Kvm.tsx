@@ -88,9 +88,9 @@ export function KvmPage() {
             {live.width}×{live.height} · {live.latency_ms} ms
           </span>
         )}
-        <div className="mx-2 h-5 w-px bg-line" />
+        <div className="mx-2 hidden h-5 w-px bg-line md:block" />
         <KeyButtons get={() => rfbApi.current?.get() ?? null} layout={layout} />
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <Select
             className="h-7 text-xs"
             value={layout ?? 'physical'}
@@ -142,7 +142,8 @@ export function KvmPage() {
         </div>
       </div>
       <div className="min-h-0 flex-1">
-        <KvmConsole deviceId={id} layout={layout} scale={scale} viewOnly={viewOnly} onState={onState} onRfb={onRfb} />
+        {/* Wait for the device: its keyboard layout arriving later would restart the session and race AMT. */}
+        {d && <KvmConsole deviceId={id} layout={layout} scale={scale} viewOnly={viewOnly} onState={onState} onRfb={onRfb} />}
       </div>
     </div>
   )

@@ -63,8 +63,8 @@ export function UsersCard() {
         <ErrorBox error={users.error} />
         <ul className="divide-y divide-line rounded-md border border-line">
           {users.data?.map((u) => (
-            <li key={u.id} className="flex items-center gap-2 px-3 py-2 text-sm">
-              <span className="flex-1 truncate">
+            <li key={u.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+              <span className="min-w-32 flex-1 truncate">
                 {u.username}
                 {u.username === me && <span className="ml-1 text-xs text-muted">({t('tú')})</span>}
                 {u.totp_enabled && (

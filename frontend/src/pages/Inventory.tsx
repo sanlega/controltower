@@ -125,7 +125,7 @@ export function InventoryPage() {
           </Button>
         }
       />
-      <div className="p-6">
+      <div className="p-4 md:p-6">
         {q.isLoading ? (
           <Spinner />
         ) : !q.data?.length ? (

@@ -117,7 +117,7 @@ export function GroupsPage() {
           </Button>
         }
       />
-      <div className="grid gap-3 p-6 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-3 p-4 md:p-6 md:grid-cols-2 xl:grid-cols-3">
         {groups.data?.length === 0 && (
           <Card className="md:col-span-2 xl:col-span-3">
             <Empty>{t('No hay grupos. Crea uno para agrupar equipos (aula, planta…).')}</Empty>

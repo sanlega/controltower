@@ -131,7 +131,7 @@ export function MultiKvmPage() {
         </span>
       </div>
       {ids.length === 0 ? (
-        <div className="p-6">
+        <div className="p-4 md:p-6">
           <Card>
             <Empty>
               <Plus className="mx-auto mb-2 h-6 w-6" />

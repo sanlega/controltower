@@ -99,3 +99,12 @@ body {
 .kvm-screen > div {
   background: #000 !important;
 }
+
+/* iOS Safari zooms into any field under 16px when it gets focus. */
+@media (max-width: 767px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}

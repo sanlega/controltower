@@ -39,7 +39,7 @@ export function DeviceDetailPage() {
   const [busy, setBusy] = useState<string | null>(null)
 
   if (dev.isLoading) return <Spinner className="m-6" />
-  if (!dev.data) return <div className="p-6"><ErrorBox error={dev.error ?? t('Equipo no encontrado')} /></div>
+  if (!dev.data) return <div className="p-4 md:p-6"><ErrorBox error={dev.error ?? t('Equipo no encontrado')} /></div>
   const d = dev.data
   const online = d.status.amt_state === 'online'
 
@@ -94,7 +94,7 @@ export function DeviceDetailPage() {
           </>
         }
       />
-      <div className="grid gap-4 p-6 xl:grid-cols-3">
+      <div className="grid gap-4 p-4 md:p-6 xl:grid-cols-3">
         <Card>
           <CardHeader title={t('Estado')} />
           <div className="px-4 py-2">

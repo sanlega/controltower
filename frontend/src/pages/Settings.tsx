@@ -31,7 +31,7 @@ export function SettingsPage() {
   return (
     <div>
       <PageHeader title={t('Configuración')} />
-      <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-line px-6">
+      <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-line px-4 md:px-6">
         {tabs.map((x) => (
           <button
             key={x.id}
@@ -47,7 +47,7 @@ export function SettingsPage() {
           </button>
         ))}
       </div>
-      <div className="grid items-start gap-4 p-6 lg:grid-cols-2">
+      <div className="grid items-start gap-4 p-4 md:p-6 lg:grid-cols-2">
         {tab === 'account' && (
           <>
             <PreferencesCard />

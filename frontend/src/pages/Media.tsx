@@ -139,7 +139,7 @@ export function MediaPage() {
           </>
         }
       />
-      <div className="grid gap-4 p-6 xl:grid-cols-2">
+      <div className="grid gap-4 p-4 md:p-6 xl:grid-cols-2">
         <DownloadList />
         <Card>
           <CardHeader title={t('Imágenes')} actions={data && <span className="text-xs text-muted">{t('{used} de {max}', { used: formatBytes(data.used_bytes), max: formatBytes(data.max_bytes) })}</span>} />

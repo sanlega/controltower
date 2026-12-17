@@ -81,7 +81,7 @@ export function DashboardPage() {
           </>
         }
       />
-      <div className="space-y-4 p-6">
+      <div className="space-y-4 p-4 md:p-6">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
           <Stat label={t('Equipos')} value={ov?.total ?? '–'} />
           <Stat label={t('Encendidos')} value={ov?.powered_on ?? '–'} tone="text-emerald-300" />

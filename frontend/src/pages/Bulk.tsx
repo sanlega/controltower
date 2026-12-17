@@ -120,7 +120,7 @@ function OperationRow({ op }: { op: BulkOperation }) {
       </tr>
       {open && (
         <tr className="border-b border-line/60 bg-bg/50">
-          <td colSpan={5} className="px-6 py-2">
+          <td colSpan={5} className="px-4 md:px-6 py-2">
             {detail.data?.results?.map((r) => (
               <div key={r.device_id} className="flex gap-3 py-0.5 text-xs">
                 <Badge tone={r.status === 'success' ? 'ok' : r.status === 'failure' ? 'bad' : 'idle'}>{r.status}</Badge>
@@ -151,7 +151,7 @@ export function BulkPage() {
   return (
     <div>
       <PageHeader title={t('Energía y arranque')} subtitle={t('Acciones masivas sobre todos los equipos o un grupo')} />
-      <div className="space-y-4 p-6">
+      <div className="space-y-4 p-4 md:p-6">
         <Card>
           <CardHeader title={t('Nueva operación')} />
           <div className="space-y-3 p-4">
@@ -188,7 +188,7 @@ export function BulkPage() {
             </div>
           </div>
         </Card>
-        <Card>
+        <Card className="overflow-x-auto">
           <CardHeader title={t('Operaciones recientes')} />
           {ops.data?.length ? (
             <table className="w-full text-sm">

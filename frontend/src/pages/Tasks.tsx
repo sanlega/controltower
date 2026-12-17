@@ -178,7 +178,7 @@ export function TasksPage() {
           </Button>
         }
       />
-      <div className="p-6">
+      <div className="p-4 md:p-6">
         <Card>
           {!q.data?.length ? (
             <Empty>{t('Sin tareas. Por ejemplo: encender los equipos de lunes a viernes a las 8:00 y apagarlos a las 20:00.')}</Empty>

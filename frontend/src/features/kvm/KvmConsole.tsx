@@ -100,7 +100,7 @@ export function KeyButtons({ get, small, layout }: { get: () => RFB | null; smal
   const [paste, setPaste] = useState(false)
   const size = small ? 'sm' : 'sm'
   return (
-    <div className="relative flex items-center gap-1">
+    <div className="relative flex flex-wrap items-center gap-1">
       {FKEYS.map((k) => (
         <Button key={k} size={size} variant="ghost" className="px-1.5 font-mono" onClick={() => sendKey(get(), k)} title={t('Enviar {key}', { key: k })}>
           {k}

@@ -34,7 +34,7 @@ export function AuditPage() {
   return (
     <div>
       <PageHeader title={t('Eventos y auditoría')} subtitle={t('Quién hizo qué, sobre qué equipo y con qué resultado')} />
-      <div className="space-y-3 p-6">
+      <div className="space-y-3 p-4 md:p-6">
         <div className="flex flex-wrap gap-2">
           <div className="relative w-72">
             <Search className="absolute top-2.5 left-2.5 h-4 w-4 text-muted" />
