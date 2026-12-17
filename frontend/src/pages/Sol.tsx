@@ -5,7 +5,7 @@ import { ArrowLeft, RotateCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Badge, Button } from '@/components/ui'
-import { createSolDecoder } from '@/features/sol/decode'
+import { BIOS_FKEYS, createCoalescer, createSolDecoder } from '@/features/sol/decode'
 import { useDevice } from '@/hooks/queries'
 import { api, ApiError, errorMessage, wsUrl } from '@/lib/api'
 import { t } from '@/lib/i18n'
@@ -26,7 +26,15 @@ export function SolPage() {
     term.loadAddon(fit)
     term.open(box.current)
     fit.fit()
-    const onResize = () => fit.fit()
+    let biosMode = false
+    // A BIOS draws for an 80x25 screen and relies on wrapping at column 80: keep that grid and scale the font.
+    const fitBios = () => {
+      const el = box.current
+      if (!el) return
+      term.options.fontSize = Math.max(10, Math.min(28, Math.floor(Math.min(el.clientWidth / (80 * 0.62), el.clientHeight / (25 * 1.25)))))
+      term.resize(80, 25)
+    }
+    const onResize = () => (biosMode ? fitBios() : fit.fit())
     window.addEventListener('resize', onResize)
     let ws: WebSocket | null = null
     let sid: string | null = null
@@ -45,19 +53,38 @@ export function SolPage() {
         ws.binaryType = 'arraybuffer'
         const enc = new TextEncoder()
         const dec = createSolDecoder()
+        const bios = createCoalescer((s) => term.write(s))
+        const send = (s: string) => ws?.readyState === WebSocket.OPEN && ws.send(enc.encode(s))
+        term.attachCustomKeyEventHandler((e) => {
+          const seq = dec.isBios() && e.type === 'keydown' ? BIOS_FKEYS[e.key] : undefined
+          if (!seq) return true
+          e.preventDefault() // F5/F11/F12 would reload, go fullscreen or open devtools
+          send(seq)
+          return false
+        })
         ws.onopen = () => {
           setState('connected')
           term.writeln(`\x1b[36m[AMT Control] ${t('Conectado. La consola muestra lo que el BIOS/SO envíe al puerto serie.')}\x1b[0m`)
           term.writeln(`\x1b[36m[AMT Control] ${t('¿Pantalla en negro? Pulsa una flecha: el BIOS solo redibuja su menú al recibir una tecla. Para que salga el BIOS, arranca con la opción SOL activada.')}\x1b[0m`)
           term.focus()
         }
-        ws.onmessage = (m) => term.write(typeof m.data === 'string' ? m.data : dec.decode(new Uint8Array(m.data)))
+        ws.onmessage = (m) => {
+          const s = typeof m.data === 'string' ? m.data : dec.decode(new Uint8Array(m.data))
+          if (!dec.isBios()) return term.write(s)
+          if (!biosMode) {
+            biosMode = true
+            term.reset() // drop our banner lines so the BIOS gets a clean 80x25 screen
+            fitBios()
+            term.write('\x1b[?25l') // BIOS menus have no text cursor; ours would sweep across every repaint
+          }
+          bios.push(s)
+        }
         ws.onclose = (e) => {
           if (cancelled) return
           setState('closed')
           term.writeln(`\r\n\x1b[33m[AMT Control] ${t('Sesión cerrada')}${e.reason ? `: ${e.reason}` : ''}\x1b[0m`)
         }
-        term.onData((data) => ws?.readyState === WebSocket.OPEN && ws.send(enc.encode(data)))
+        term.onData(send)
       } catch (e) {
         if (cancelled) return
         setState(e instanceof ApiError && e.code === 'session_exists' ? 'busy' : 'closed')

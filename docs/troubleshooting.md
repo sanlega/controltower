@@ -9,6 +9,7 @@
 | KVM negro 800×600 y se corta a ~30 s | **El equipo no tiene monitor**: la iGPU no genera imagen | Conecta un monitor o un emulador HDMI/DisplayPort (dummy plug) |
 | KVM: «Ocupado» | AMT admite una sola sesión KVM por equipo | «Tomar el control» cierra la otra sesión |
 | SOL conecta pero no muestra nada | Ni la BIOS ni el SO escriben en el puerto serie | Activa la redirección de consola serie en la BIOS o un `getty` en el SO |
+| En la consola SOL de la BIOS, F10 o ESC te sacan del menú (acabas en «Start PXE over IPv6») | La BIOS lee las teclas F en formato SCO-ANSI y el `ESC` suelto como «Back/Exit» | Con la consola en modo BIOS (se activa sola al detectar CP437) las teclas F se traducen; evita ESC salvo para volver atrás |
 | SOL en negro tras arrancar en la BIOS | El BIOS solo dibuja el menú una vez y no lo repite | Pulsa una flecha para que lo redibuje; arranca en la BIOS con la opción SOL marcada (`UseSOL`) |
 | «ya hay otra abierta de este tipo» (estado 2) | AMT solo admite una sesión SOL: otra pestaña, otro servidor o MeshCommander la tiene | Ciérrala o espera a que caduque |
 | Medio virtual: nivel 3 nunca se activa | El equipo no está leyendo del dispositivo | Usa «Arrancar desde este medio» o selecciónalo en el menú de arranque |
@@ -46,5 +47,5 @@ Pasa la contraseña por variable de entorno; no la escribas en ficheros del repo
 | KVM: autenticación, RFB, primer frame en < 1 s, puente a noVNC | ✅ |
 | KVM con imagen real | ⏳ pendiente: el equipo no tiene monitor (AMT envía negro y corta a ~28 s) |
 | SOL: sesión abierta y estable | ✅ (sin datos: el puerto serie no se usa) |
-| SOL: BIOS de HP (Startup Menu y BIOS Setup F10) con `UseSOL` | ✅ texto ANSI/CP437, flechas y Enter funcionan; las teclas F de xterm no |
+| SOL: BIOS de HP (Startup Menu y BIOS Setup) con `UseSOL` | ✅ ANSI/CP437 en 80×25; flechas, Enter y teclas F (SCO: F1 = `ESC[M` … F10 = `ESC[V`, traducidas por la consola en modo BIOS) |
 | IDE-R: niveles 1 y 2 (redirección y dispositivo en firmware) | ✅; nivel 3 y arranque desde imagen pendientes |
