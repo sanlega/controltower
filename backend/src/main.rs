@@ -60,12 +60,15 @@ async fn run(cfg: Config) -> Result<(), String> {
             5,
             std::time::Duration::from_secs(15 * 60),
         )),
+        live: Arc::new(amt_control::settings::LiveSettings::new(&cfg)),
         cfg: cfg.clone(),
         db: pool.clone(),
         crypto,
         events,
     };
 
+    st.live.load(&pool).await;
+    st.sessions.set_kvm_max(st.live.get().kvm_max_sessions);
     auth::bootstrap_admin(&st).await?;
     // Sessions and mounts never survive a restart: mark leftovers as closed.
     sqlx::query("UPDATE remote_sessions SET status = 'closed', ended_at = ?, end_reason = 'reinicio del servidor' WHERE ended_at IS NULL")

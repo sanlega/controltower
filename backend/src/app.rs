@@ -54,6 +54,7 @@ pub struct AppState {
     pub media: Arc<crate::media::MediaManager>,
     pub events: broadcast::Sender<Event>,
     pub login_limiter: Arc<crate::auth::RateLimiter>,
+    pub live: Arc<crate::settings::LiveSettings>,
 }
 
 impl AppState {

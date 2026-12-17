@@ -12,14 +12,18 @@ use crate::app::AppState;
 
 pub fn spawn(st: AppState) {
     tokio::spawn(async move {
-        let sem = Arc::new(Semaphore::new(st.cfg.max_concurrent_polls));
         // device id -> (consecutive failures, next poll time)
         let mut backoff: HashMap<String, (u32, Instant)> = HashMap::new();
-        let mut tick = tokio::time::interval(st.cfg.poll_interval);
         let mut last_prune: Option<Instant> = None;
-        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut first = true;
         loop {
-            tick.tick().await;
+            // Settings can change at runtime: read them every round.
+            let tun = st.live.get();
+            if !first {
+                tokio::time::sleep(tun.poll_interval()).await;
+            }
+            first = false;
+            let sem = Arc::new(Semaphore::new(tun.max_concurrent_polls));
             if last_prune.is_none_or(|t| t.elapsed() >= Duration::from_secs(3600)) {
                 history::prune(&st).await;
                 last_prune = Some(Instant::now());
@@ -57,7 +61,7 @@ pub fn spawn(st: AppState) {
                 } else {
                     let e = backoff.entry(id).or_insert((0, Instant::now()));
                     e.0 += 1;
-                    let delay = (st.cfg.poll_interval * 2u32.saturating_pow(e.0.min(4)))
+                    let delay = (tun.poll_interval() * 2u32.saturating_pow(e.0.min(4)))
                         .min(Duration::from_secs(300));
                     e.1 = Instant::now() + delay;
                 }

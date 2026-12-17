@@ -9,6 +9,7 @@ import { BIOS_FKEYS, createSolDecoder } from '@/features/sol/decode'
 import { useDevice } from '@/hooks/queries'
 import { api, ApiError, errorMessage, wsUrl } from '@/lib/api'
 import { t } from '@/lib/i18n'
+import { useUi } from '@/stores/ui'
 
 export function SolPage() {
   const { id } = useParams()
@@ -21,7 +22,8 @@ export function SolPage() {
 
   useEffect(() => {
     if (!id || !box.current) return
-    const term = new Terminal({ fontFamily: 'JetBrains Mono, Cascadia Code, Consolas, monospace', fontSize: 14, cursorBlink: true, theme: { background: '#000000' } })
+    const fixedFont = useUi.getState().prefs.solFontSize
+    const term = new Terminal({ fontFamily: 'JetBrains Mono, Cascadia Code, Consolas, monospace', fontSize: fixedFont || 14, cursorBlink: true, theme: { background: '#000000' } })
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.open(box.current)
@@ -31,7 +33,7 @@ export function SolPage() {
     const fitBios = () => {
       const el = box.current
       if (!el) return
-      term.options.fontSize = Math.max(10, Math.min(28, Math.floor(Math.min(el.clientWidth / (80 * 0.62), el.clientHeight / (25 * 1.25)))))
+      term.options.fontSize = fixedFont || Math.max(10, Math.min(28, Math.floor(Math.min(el.clientWidth / (80 * 0.62), el.clientHeight / (25 * 1.25)))))
       term.resize(80, 25)
     }
     const onResize = () => (biosMode ? fitBios() : fit.fit())

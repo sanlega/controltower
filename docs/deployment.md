@@ -18,6 +18,10 @@ Edita `.env`: `ADMIN_PASSWORD` (≥ 10 caracteres, solo se usa en el primer arra
 
 El servidor valida la configuración al arrancar y termina con código 2 y un mensaje claro si falta algo.
 
+Desde **Configuración → Servidor**, un admin puede cambiar en caliente (sin reiniciar) el intervalo de sondeo, los sondeos simultáneos, el máximo de sesiones KVM, el cierre por inactividad de KVM/SOL, la duración de la sesión web, el espacio para imágenes y los días de historial. Las variables de entorno son los valores por defecto; lo cambiado se guarda en la base de datos (`app_settings`, clave `tunables`) y se puede devolver al valor por defecto. Las redes y puertos AMT permitidos **solo** se cambian con variables de entorno, a propósito.
+
+**Configuración → Seguridad** muestra tus sesiones abiertas (IP, navegador, último uso) y permite cerrar una o todas las demás. **Configuración → Cuenta** tiene las preferencias de este navegador: tema claro/oscuro/sistema, idioma, página de inicio y opciones por defecto de KVM y SOL.
+
 ## 2. Docker Compose
 
 ```sh

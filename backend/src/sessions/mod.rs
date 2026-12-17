@@ -80,7 +80,7 @@ impl RemoteSession {
 pub struct SessionRegistry {
     db: SqlitePool,
     map: Mutex<HashMap<String, Arc<RemoteSession>>>,
-    pub kvm_max: usize,
+    kvm_max: std::sync::atomic::AtomicUsize,
 }
 
 impl SessionRegistry {
@@ -88,8 +88,16 @@ impl SessionRegistry {
         SessionRegistry {
             db,
             map: Mutex::new(HashMap::new()),
-            kvm_max,
+            kvm_max: kvm_max.into(),
         }
+    }
+
+    pub fn kvm_max(&self) -> usize {
+        self.kvm_max.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub fn set_kvm_max(&self, n: usize) {
+        self.kvm_max.store(n, std::sync::atomic::Ordering::Relaxed)
     }
 
     fn sweep(&self) {
@@ -140,11 +148,11 @@ impl SessionRegistry {
                 m.remove(&existing.id);
             }
             if kind == Kind::Kvm
-                && m.values().filter(|s| s.kind == Kind::Kvm).count() >= self.kvm_max
+                && m.values().filter(|s| s.kind == Kind::Kvm).count() >= self.kvm_max()
             {
                 return Err(ApiError::conflict(
                     "session_limit",
-                    format!("límite de sesiones KVM alcanzado ({})", self.kvm_max),
+                    format!("límite de sesiones KVM alcanzado ({})", self.kvm_max()),
                 ));
             }
             let s = Arc::new(RemoteSession {

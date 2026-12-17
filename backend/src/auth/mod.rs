@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use axum::extract::{ConnectInfo, FromRequestParts, State};
 use axum::http::request::Parts;
-use axum::http::{Method, StatusCode};
+use axum::http::{HeaderMap, Method, StatusCode};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
@@ -80,7 +80,7 @@ fn admin_only(method: &Method, path: &str) -> bool {
     let seg: Vec<&str> = path.trim_matches('/').split('/').collect();
     match seg.as_slice() {
         ["users", ..] | ["notifications", ..] | ["audit", ..] | ["discovery", ..] => true,
-        ["groups", ..] => !safe,
+        ["groups", ..] | ["settings"] => !safe,
         ["devices"] => !safe,
         ["devices", _] => !safe,
         ["devices", _, "amt-config"] | ["devices", _, "kvm", "enable"] => true,
@@ -270,6 +270,9 @@ pub fn routes() -> Router<AppState> {
         .route("/2fa/setup", post(twofa::setup))
         .route("/2fa/enable", post(twofa::enable))
         .route("/2fa/disable", post(twofa::disable))
+        .route("/sessions", get(websessions::list))
+        .route("/sessions/revoke-others", post(websessions::revoke_others))
+        .route("/sessions/{id}", axum::routing::delete(websessions::revoke))
 }
 
 pub mod tailscale;
@@ -277,6 +280,7 @@ pub mod tokens;
 pub mod totp;
 pub mod twofa;
 pub mod users;
+pub mod websessions;
 
 #[derive(Deserialize)]
 struct LoginReq {
@@ -290,6 +294,7 @@ struct LoginReq {
 async fn login(
     State(st): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     jar: CookieJar,
     Json(req): Json<LoginReq>,
 ) -> ApiResult<(CookieJar, Json<serde_json::Value>)> {
@@ -380,7 +385,10 @@ async fn login(
     }
     st.login_limiter.reset(&ip);
     st.login_limiter.reset(&ukey);
-    start_session(&st, jar, &uid, &username, &role, &ip, "password", &corr).await
+    start_session(
+        &st, jar, &uid, &username, &role, &ip, &headers, "password", &corr,
+    )
+    .await
 }
 
 /// Create a session for a verified user: cookie + CSRF token, audited as auth.login.
@@ -391,20 +399,27 @@ async fn start_session(
     username: &str,
     role: &str,
     ip: &str,
+    headers: &HeaderMap,
     method: &str,
     corr: &str,
 ) -> ApiResult<(CookieJar, Json<serde_json::Value>)> {
+    let ua: Option<String> = headers
+        .get(axum::http::header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.chars().take(200).collect());
     let token = random_token();
     let csrf = random_token();
     let ts = now();
-    sqlx::query("INSERT INTO sessions (id, user_id, csrf_token, created_at, expires_at, last_seen_at, ip) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    sqlx::query("INSERT INTO sessions (id, user_id, csrf_token, created_at, expires_at, last_seen_at, ip, user_agent, method) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(sha256_hex(&token))
         .bind(uid)
         .bind(&csrf)
         .bind(&ts)
-        .bind(ts_in(st.cfg.session_ttl))
+        .bind(ts_in(st.live.get().session_ttl()))
         .bind(&ts)
         .bind(ip)
+        .bind(ua)
+        .bind(method)
         .execute(&st.db)
         .await?;
     audit::record(
@@ -424,7 +439,9 @@ async fn start_session(
         .secure(st.cfg.secure_cookies)
         .same_site(SameSite::Strict)
         .path("/")
-        .max_age(time::Duration::seconds(st.cfg.session_ttl.as_secs() as i64))
+        .max_age(time::Duration::seconds(
+            st.live.get().session_ttl().as_secs() as i64,
+        ))
         .build();
     Ok((
         jar.add(cookie),
@@ -443,6 +460,7 @@ async fn methods(State(st): State<AppState>) -> Json<serde_json::Value> {
 async fn tailscale_login(
     State(st): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     jar: CookieJar,
     Json(_): Json<serde_json::Value>,
 ) -> ApiResult<(CookieJar, Json<serde_json::Value>)> {
@@ -486,7 +504,18 @@ async fn tailscale_login(
             format!("{login} no está asociado a ningún usuario; pídeselo a un administrador"),
         ));
     };
-    start_session(&st, jar, &uid, &username, &role, &ip, "tailscale", &corr).await
+    start_session(
+        &st,
+        jar,
+        &uid,
+        &username,
+        &role,
+        &ip,
+        &headers,
+        "tailscale",
+        &corr,
+    )
+    .await
 }
 
 async fn logout(

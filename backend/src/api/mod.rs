@@ -126,7 +126,10 @@ pub fn routes() -> Router<AppState> {
             patch(crate::scheduler::update).delete(crate::scheduler::delete),
         )
         .route("/tasks/{id}/run", post(crate::scheduler::run_now))
-        .route("/settings", get(settings))
+        .route(
+            "/settings",
+            get(crate::settings::get).put(crate::settings::put),
+        )
         .route("/ws/kvm/{sid}", get(ws_kvm))
         .route("/ws/sol/{sid}", get(ws_sol))
         .route("/ws/events", get(ws_events))
@@ -154,25 +157,9 @@ async fn overview(State(st): State<AppState>, _u: AuthUser) -> ApiResult<Json<Va
         "auth_errors": c(&|r| r.0 == "auth_failed"),
         "other_errors": c(&|r| r.0 == "protocol_error" || r.0 == "incompatible"),
         "kvm_sessions": st.sessions.count(Kind::Kvm),
-        "kvm_max_sessions": st.sessions.kvm_max,
+        "kvm_max_sessions": st.sessions.kvm_max(),
         "last_update": last,
     })))
-}
-
-async fn settings(State(st): State<AppState>, _u: AuthUser) -> Json<Value> {
-    let c = &st.cfg;
-    Json(json!({
-        "poll_interval_seconds": c.poll_interval.as_secs(),
-        "max_concurrent_polls": c.max_concurrent_polls,
-        "allowed_cidrs": c.policy.cidrs.iter().map(|n| n.to_string()).collect::<Vec<_>>(),
-        "allowed_ports": c.policy.ports,
-        "kvm_max_sessions": c.kvm_max_sessions,
-        "kvm_idle_timeout_seconds": c.kvm_idle_timeout.as_secs(),
-        "media_max_bytes": c.media_max_bytes,
-        "session_ttl_hours": c.session_ttl.as_secs() / 3600,
-        "secure_cookies": c.secure_cookies,
-        "version": env!("CARGO_PKG_VERSION"),
-    }))
 }
 
 // ---------- Groups ----------
@@ -490,7 +477,7 @@ async fn ws_kvm(
                     BridgeOpts {
                         name: c.row.name.clone(),
                         layout: Layout::parse(layout),
-                        idle_timeout: st.cfg.kvm_idle_timeout,
+                        idle_timeout: st.live.get().kvm_idle_timeout(),
                     },
                     s.clone(),
                 )
@@ -534,7 +521,7 @@ async fn ws_sol(
             };
             st.sessions.mark_active(&s.id).await;
             emit_session(&st, &s, "active");
-            sol::run_bridge(socket, conn, s.clone(), st.cfg.kvm_idle_timeout).await
+            sol::run_bridge(socket, conn, s.clone(), st.live.get().kvm_idle_timeout()).await
         }
         .await;
         end_session(&st, &s, r).await;

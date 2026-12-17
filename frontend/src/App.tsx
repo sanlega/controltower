@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { useEffect, useRef } from 'react'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { Layout } from '@/components/Layout'
 import { ConfirmHost, Spinner, ToastHost } from '@/components/ui'
 import { useLiveEvents } from '@/hooks/queries'
@@ -19,6 +19,7 @@ import { SolPage } from '@/pages/Sol'
 import { TasksPage } from '@/pages/Tasks'
 import { useLang } from '@/lib/i18n'
 import { type Role, useAuth } from '@/stores/auth'
+import { useUi } from '@/stores/ui'
 
 export function App() {
   const { username, checked, set, markChecked } = useAuth()
@@ -26,6 +27,8 @@ export function App() {
   useEffect(() => {
     document.documentElement.lang = lang
   }, [lang])
+  useTheme()
+  useStartPage(!!username)
 
   useEffect(() => {
     api
@@ -73,4 +76,32 @@ export function App() {
       <ToastHost />
     </div>
   )
+}
+
+function useTheme() {
+  const theme = useUi((s) => s.prefs.theme)
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: light)')
+    const apply = () => {
+      const light = theme === 'light' || (theme === 'system' && mq.matches)
+      document.documentElement.classList.toggle('light', light)
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#f4f6f9' : '#0b0f14')
+    }
+    apply()
+    mq.addEventListener('change', apply)
+    return () => mq.removeEventListener('change', apply)
+  }, [theme])
+}
+
+/** Once per page load, open the preferred start page instead of the dashboard. */
+function useStartPage(signedIn: boolean) {
+  const nav = useNavigate()
+  const loc = useLocation()
+  const done = useRef(false)
+  useEffect(() => {
+    if (!signedIn || done.current) return
+    done.current = true
+    const start = useUi.getState().prefs.startPage
+    if (loc.pathname === '/' && start !== '/') nav(start, { replace: true })
+  }, [signedIn, loc.pathname, nav])
 }

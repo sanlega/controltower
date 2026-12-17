@@ -16,6 +16,27 @@ interface UiState {
   setGridHideControls: (v: boolean) => void
   keyboardLayout: KeyboardLayout | null
   setKeyboardLayout: (l: KeyboardLayout | null) => void
+  /** Personal preferences (Settings → Preferencias), kept in this browser. */
+  prefs: Prefs
+  setPrefs: (p: Partial<Prefs>) => void
+}
+
+export type Theme = 'dark' | 'light' | 'system'
+export interface Prefs {
+  theme: Theme
+  /** Route opened when the app starts at "/". */
+  startPage: string
+  kvmScale: boolean
+  kvmViewOnly: boolean
+  /** 0 = fit the window. */
+  solFontSize: number
+}
+export const DEFAULT_PREFS: Prefs = {
+  theme: 'dark',
+  startPage: '/',
+  kvmScale: true,
+  kvmViewOnly: false,
+  solFontSize: 0,
 }
 
 export const useUi = create<UiState>()(
@@ -31,7 +52,16 @@ export const useUi = create<UiState>()(
       setGridHideControls: (gridHideControls) => set({ gridHideControls }),
       keyboardLayout: null,
       setKeyboardLayout: (keyboardLayout) => set({ keyboardLayout }),
+      prefs: DEFAULT_PREFS,
+      setPrefs: (p) => set((s) => ({ prefs: { ...s.prefs, ...p } })),
     }),
-    { name: 'amt-control-ui' },
+    {
+      name: 'amt-control-ui',
+      // Fill in preferences added after the user's stored state was written.
+      merge: (stored, cur) => {
+        const s = (stored ?? {}) as Partial<UiState>
+        return { ...cur, ...s, prefs: { ...DEFAULT_PREFS, ...s.prefs } }
+      },
+    },
   ),
 )

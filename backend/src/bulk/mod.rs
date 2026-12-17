@@ -149,7 +149,7 @@ pub async fn run(
     )
     .await;
 
-    let sem = Arc::new(Semaphore::new(st.cfg.max_concurrent_polls));
+    let sem = Arc::new(Semaphore::new(st.live.get().max_concurrent_polls));
     let (st2, op_id, op_name) = (st.clone(), id.clone(), name.clone());
     tokio::spawn(async move {
         let mut set = tokio::task::JoinSet::new();

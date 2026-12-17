@@ -21,7 +21,7 @@ import { LANGS, t, useLang } from '@/lib/i18n'
 import { useAuth } from '@/stores/auth'
 import { roleLabel } from '@/features/users/UsersCard'
 
-const nav = [
+export const nav = [
   { to: '/', label: 'Panel', icon: LayoutDashboard, end: true },
   { to: '/groups', label: 'Grupos', icon: FolderTree },
   { to: '/multi-kvm', label: 'Multi-KVM', icon: LayoutGrid },

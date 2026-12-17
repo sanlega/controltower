@@ -10,7 +10,6 @@ use crate::auth::AuthUser;
 use crate::error::{ApiError, ApiResult};
 
 /// Samples older than this are deleted.
-pub const RETENTION_SECS: i64 = 30 * 24 * 3600;
 const MAX_BUCKETS: i64 = 120;
 
 #[derive(Deserialize)]
@@ -19,7 +18,8 @@ pub struct HistoryQ {
 }
 
 pub async fn prune(st: &AppState) {
-    let cutoff = time::OffsetDateTime::now_utc().unix_timestamp() - RETENTION_SECS;
+    let cutoff = time::OffsetDateTime::now_utc().unix_timestamp()
+        - st.live.get().history_retention_days as i64 * 86_400;
     if let Err(e) = sqlx::query("DELETE FROM device_status_history WHERE at < ?")
         .bind(cutoff)
         .execute(&st.db)

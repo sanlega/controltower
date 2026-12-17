@@ -1107,3 +1107,93 @@ async fn api_tokens_act_with_capped_role() {
         "revoked"
     );
 }
+
+#[tokio::test]
+async fn live_settings_and_own_sessions() {
+    use reqwest::Method as M;
+    let s = start().await;
+    let admin = Client::login(&s.base).await;
+    let (st, v) = admin.send(M::GET, "/settings", None, false).await;
+    assert_eq!(st, StatusCode::OK);
+    let env_poll = v["defaults"]["poll_interval_seconds"].as_u64().unwrap();
+    // Change at runtime, read back, reject bad ranges and unknown (network policy) keys.
+    let (st, v) = admin
+        .send(
+            M::PUT,
+            "/settings",
+            Some(json!({"poll_interval_seconds": 7, "kvm_max_sessions": 2})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["values"]["poll_interval_seconds"], 7);
+    let (_, ov) = admin.send(M::GET, "/overview", None, false).await;
+    assert_eq!(ov["kvm_max_sessions"], 2);
+    for bad in [
+        json!({"poll_interval_seconds": 1}),
+        json!({"allowed_cidrs": ["0.0.0.0/0"]}),
+    ] {
+        let (st, _) = admin.send(M::PUT, "/settings", Some(bad), true).await;
+        assert!(st.is_client_error(), "{st}");
+    }
+    let (_, v) = admin.send(M::PUT, "/settings", Some(json!({})), true).await;
+    assert_eq!(
+        v["values"]["poll_interval_seconds"].as_u64(),
+        Some(env_poll)
+    );
+    let (st, _) = admin
+        .send(
+            M::POST,
+            "/users",
+            Some(json!({"username": "ope", "password": "password-123", "role": "operator"})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let ope = Client::login_as(&s.base, "ope", "password-123").await;
+    assert_eq!(
+        ope.send(M::GET, "/settings", None, false).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        ope.send(M::PUT, "/settings", Some(json!({})), true).await.0,
+        StatusCode::FORBIDDEN
+    );
+
+    // Two browsers for the admin; the second signs the first out.
+    let other = Client::login(&s.base).await;
+    let (_, list) = other.send(M::GET, "/auth/sessions", None, false).await;
+    let list = list.as_array().unwrap().clone();
+    assert_eq!(list.len(), 2);
+    assert_eq!(list.iter().filter(|x| x["current"] == true).count(), 1);
+    assert_eq!(list[0]["method"], "password");
+    // The operator cannot see or end the admin's sessions.
+    assert_eq!(
+        ope.send(M::GET, "/auth/sessions", None, false)
+            .await
+            .1
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let theirs = list[0]["id"].as_str().unwrap();
+    assert_eq!(
+        ope.send(M::DELETE, &format!("/auth/sessions/{theirs}"), None, true)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    let (st, r) = other
+        .send(M::POST, "/auth/sessions/revoke-others", None, true)
+        .await;
+    assert_eq!((st, r["revoked"].as_u64()), (StatusCode::OK, Some(1)));
+    assert_eq!(
+        admin.send(M::GET, "/auth/me", None, false).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        other.send(M::GET, "/auth/me", None, false).await.0,
+        StatusCode::OK
+    );
+}

@@ -586,4 +586,59 @@ export const en: Record<string, string> = {
   Revocar: "Revoke",
   "Nombre (p. ej. Home Assistant)": "Name (e.g. Home Assistant)",
   Crear: "Create",
+  Preferencias: "Preferences",
+  "Se guardan en este navegador.": "Saved in this browser.",
+  Tema: "Theme",
+  Oscuro: "Dark",
+  Claro: "Light",
+  "Como el sistema": "Match system",
+  Idioma: "Language",
+  "Página al abrir la app": "Start page",
+  "Letra de la consola SOL": "SOL console font",
+  "KVM: ajustar a la ventana al abrir": "KVM: fit to window on open",
+  "KVM: abrir en modo «solo ver»": "KVM: open in view-only mode",
+  "Restablecer preferencias": "Reset preferences",
+  "Ajustes guardados y aplicados": "Settings saved and applied",
+  "Vacío = valor de las variables de entorno. Los cambios se aplican al momento, sin reiniciar.":
+    "Empty = value from the environment variables. Changes apply immediately, no restart.",
+  "Solo un administrador puede cambiar estos valores.":
+    "Only an administrator can change these values.",
+  "por defecto": "default",
+  "Volver al valor por defecto": "Back to default",
+  "Solo con variables de entorno (por seguridad):":
+    "Environment variables only (for security):",
+  "Inicio de sesión con Tailscale": "Sign in with Tailscale",
+  "Navegador desconocido": "Unknown browser",
+  "¿Cerrar las demás sesiones?": "Sign out other sessions?",
+  "Se cerrará la sesión en todos los navegadores menos en este.":
+    "You will be signed out of every browser except this one.",
+  "{n} sesiones cerradas": "{n} sessions signed out",
+  "Mis sesiones abiertas": "My open sessions",
+  "Cerrar las demás": "Sign out the others",
+  "Este navegador": "This browser",
+  "activa {ago}": "active {ago}",
+  "desde {ago}": "since {ago}",
+  "Cerrar esta sesión": "Sign out this session",
+  Cuenta: "Account",
+  Seguridad: "Security",
+  "Retención del historial": "History retention",
+  días: "days",
+  "Cierre KVM/SOL por inactividad": "KVM/SOL idle timeout",
+  "Cada cuánto se pregunta a cada equipo su estado (5–3600 s).":
+    "How often each device is asked for its status (5–3600 s).",
+  "Equipos consultados a la vez (1–256).": "Devices polled at once (1–256).",
+  "Consolas KVM abiertas a la vez en todo el servidor (1–64).":
+    "KVM consoles open at once on the whole server (1–64).",
+  "Se aplica a las consolas que se abran a partir de ahora (1–1440 min).":
+    "Applies to consoles opened from now on (1–1440 min).",
+  "Se aplica a los próximos inicios de sesión (1–720 h).":
+    "Applies to the next sign-ins (1–720 h).",
+  "Límite total de las ISO e imágenes guardadas (mín. 1 GB).":
+    "Total limit for stored ISOs and images (min. 1 GB).",
+  "Días de historial de estado que se guardan (1–365).":
+    "Days of status history kept (1–365).",
+  s: "s",
+  min: "min",
+  h: "h",
+  GB: "GB",
 };

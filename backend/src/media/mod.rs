@@ -163,7 +163,7 @@ pub async fn list_images(State(st): State<AppState>, _u: AuthUser) -> ApiResult<
             "mounted_on": mounted.get(&id),
         })).collect::<Vec<_>>(),
         "used_bytes": used,
-        "max_bytes": st.cfg.media_max_bytes,
+        "max_bytes": st.live.get().media_max_bytes,
     })))
 }
 
@@ -259,7 +259,7 @@ fn check_size(ext: &str, size: u64) -> ApiResult<()> {
 
 async fn check_budget(st: &AppState, size: u64) -> ApiResult<()> {
     let used = used_bytes(st).await? as u64;
-    if size > st.cfg.media_max_bytes.saturating_sub(used) {
+    if size > st.live.get().media_max_bytes.saturating_sub(used) {
         return Err(ApiError::new(
             StatusCode::PAYLOAD_TOO_LARGE,
             "storage_full",

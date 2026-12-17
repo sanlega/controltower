@@ -283,7 +283,8 @@ async fn fetch(
         .await
         .map_err(ApiError::internal)?;
     let budget = st
-        .cfg
+        .live
+        .get()
         .media_max_bytes
         .saturating_sub(super::used_bytes(st).await? as u64);
     let mut hasher = Sha256::new();

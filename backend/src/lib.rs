@@ -19,3 +19,4 @@ pub mod redirection;
 pub mod scheduler;
 pub mod security;
 pub mod sessions;
+pub mod settings;

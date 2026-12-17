@@ -18,6 +18,47 @@
   --color-bad: #f87171;
 }
 
+/* Light theme (Settings → Preferencias). Pale accent shades made for the dark UI are
+   swapped for darker ones so text keeps its contrast on white. */
+:root.light {
+  color-scheme: light;
+  --color-bg: #f4f6f9;
+  --color-panel: #ffffff;
+  --color-panel-2: #eef2f6;
+  --color-line: #d5dde6;
+  --color-muted: #5b6b7c;
+  --color-fg: #15202b;
+  --color-accent: #0e7490;
+  --color-accent-2: #0369a1;
+  --color-ok: #047857;
+  --color-warn: #b45309;
+  --color-bad: #b91c1c;
+  --color-emerald-100: var(--color-emerald-800);
+  --color-emerald-200: var(--color-emerald-800);
+  --color-emerald-300: var(--color-emerald-700);
+  --color-emerald-400: var(--color-emerald-600);
+  --color-amber-100: var(--color-amber-800);
+  --color-amber-200: var(--color-amber-800);
+  --color-amber-300: var(--color-amber-700);
+  --color-amber-400: var(--color-amber-600);
+  --color-red-100: var(--color-red-800);
+  --color-red-200: var(--color-red-800);
+  --color-red-300: var(--color-red-700);
+  --color-red-400: var(--color-red-600);
+  --color-sky-100: var(--color-sky-800);
+  --color-sky-200: var(--color-sky-800);
+  --color-sky-300: var(--color-sky-700);
+  --color-sky-400: var(--color-sky-600);
+  --color-cyan-100: var(--color-cyan-800);
+  --color-cyan-200: var(--color-cyan-800);
+  --color-cyan-300: var(--color-cyan-700);
+  --color-cyan-400: var(--color-cyan-600);
+  --color-slate-100: var(--color-slate-800);
+  --color-slate-200: var(--color-slate-800);
+  --color-slate-300: var(--color-slate-700);
+  --color-slate-400: var(--color-slate-600);
+}
+
 html,
 body,
 #root {
