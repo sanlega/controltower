@@ -102,8 +102,18 @@ pub fn reply(r: &Req, msg_type: u8, server: Ipv4Addr, file: &str) -> Vec<u8> {
     p[20..24].copy_from_slice(&server.octets());
     p[24..28].copy_from_slice(&r.giaddr.octets());
     p[28..44].copy_from_slice(&r.chaddr);
+    // UEFI firmware (EDK2 and derivatives) treats a proxy offer carrying option 43 as "PXE10"
+    // and then expects a boot menu; without one it drops the offer and rediscovers forever.
+    // Like dnsmasq: for UEFI send a plain "BINL" proxy offer (no 43, no file) so the client
+    // asks port 4011 for the file; iPXE takes the file straight from the offer.
+    let uefi = r.arch.is_some_and(|a| a >= 6) && !r.user_class.ends_with("iPXE");
+    let file = if uefi && msg_type == OFFER { "" } else { file };
     let f = file.as_bytes();
     p[108..108 + f.len().min(127)].copy_from_slice(&f[..f.len().min(127)]);
+    if uefi {
+        let sname = server.to_string();
+        p[44..44 + sname.len()].copy_from_slice(sname.as_bytes());
+    }
     p.extend_from_slice(&[99, 130, 83, 99]);
     p.extend_from_slice(&[53, 1, msg_type]);
     p.extend_from_slice(&[54, 4]);
@@ -114,8 +124,10 @@ pub fn reply(r: &Req, msg_type: u8, server: Ipv4Addr, file: &str) -> Vec<u8> {
         p.extend_from_slice(&[97, u.len() as u8]);
         p.extend_from_slice(u);
     }
-    // Vendor options: PXE_DISCOVERY_CONTROL = 8, i.e. boot the file in this offer, no menu.
-    p.extend_from_slice(&[43, 4, 6, 1, 8, 255]);
+    if !uefi {
+        // BIOS PXE: PXE_DISCOVERY_CONTROL = 8, i.e. boot the file in this offer, no menu.
+        p.extend_from_slice(&[43, 4, 6, 1, 8, 255]);
+    }
     p.push(255);
     p
 }
@@ -165,7 +177,12 @@ mod tests {
         assert_eq!(out[0], 2);
         assert_eq!(&out[4..8], &[1, 2, 3, 4]);
         assert_eq!(&out[20..24], &[192, 168, 1, 2]);
-        assert_eq!(&out[108..119], b"snponly.efi");
+        // UEFI offer is a plain proxy offer: no file, no option 43 (the file comes on 4011).
+        assert_eq!(out[108], 0);
+        assert!(!out[240..].windows(2).any(|w| w == [43, 4]));
+        let ack = reply(&r, ACK, Ipv4Addr::new(192, 168, 1, 2), &f);
+        assert_eq!(&ack[108..119], b"snponly.efi");
+        assert_eq!(&ack[44..55], b"192.168.1.2");
         let back = &out[240..];
         assert_eq!(&back[..3], &[53, 1, OFFER]);
         assert!(back.windows(11).any(|w| w == b"\x3c\x09PXEClient"));
