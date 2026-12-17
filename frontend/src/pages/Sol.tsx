@@ -5,6 +5,7 @@ import { ArrowLeft, RotateCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Badge, Button } from '@/components/ui'
+import { createSolDecoder } from '@/features/sol/decode'
 import { useDevice } from '@/hooks/queries'
 import { api, ApiError, errorMessage, wsUrl } from '@/lib/api'
 import { t } from '@/lib/i18n'
@@ -43,12 +44,14 @@ export function SolPage() {
         ws = new WebSocket(wsUrl(`${s.ws_path}?token=${encodeURIComponent(s.token)}`))
         ws.binaryType = 'arraybuffer'
         const enc = new TextEncoder()
+        const dec = createSolDecoder()
         ws.onopen = () => {
           setState('connected')
           term.writeln(`\x1b[36m[AMT Control] ${t('Conectado. La consola muestra lo que el BIOS/SO envíe al puerto serie.')}\x1b[0m`)
+          term.writeln(`\x1b[36m[AMT Control] ${t('¿Pantalla en negro? Pulsa una flecha: el BIOS solo redibuja su menú al recibir una tecla. Para que salga el BIOS, arranca con la opción SOL activada.')}\x1b[0m`)
           term.focus()
         }
-        ws.onmessage = (m) => term.write(typeof m.data === 'string' ? m.data : new Uint8Array(m.data))
+        ws.onmessage = (m) => term.write(typeof m.data === 'string' ? m.data : dec.decode(new Uint8Array(m.data)))
         ws.onclose = (e) => {
           if (cancelled) return
           setState('closed')

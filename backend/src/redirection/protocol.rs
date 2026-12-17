@@ -23,15 +23,24 @@ pub enum RedirProtocol {
     Ider,
 }
 
+/// Status 2 seen on AMT 11.8 while another client held the SOL session; gone once it closed.
+fn rejected_msg(status: u8) -> String {
+    if status == 2 {
+        "AMT rechazó la sesión: ya hay otra abierta de este tipo en el equipo (otra pestaña, otro servidor o MeshCommander). Ciérrala o espera unos minutos a que caduque".into()
+    } else {
+        format!(
+            "AMT rechazó la sesión de redirección (estado {status}); puede que el servicio esté deshabilitado u ocupado"
+        )
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum RedirError {
     #[error("no se pudo conectar al puerto de redirección (¿listener desactivado?)")]
     Connect,
     #[error("tiempo agotado durante la negociación de redirección")]
     Timeout,
-    #[error(
-        "AMT rechazó la sesión de redirección (estado {0}); puede que el servicio esté deshabilitado u ocupado"
-    )]
+    #[error("{}", rejected_msg(*.0))]
     Rejected(u8),
     #[error("credenciales AMT incorrectas en la redirección")]
     Auth,

@@ -489,4 +489,6 @@ export const en: Record<string, string> = {
     "Show the boot on the SOL console (UseSOL)",
   "Registrar el progreso del BIOS en los eventos de AMT (ForcedProgressEvents)":
     "Log BIOS progress to AMT events (ForcedProgressEvents)",
+  "¿Pantalla en negro? Pulsa una flecha: el BIOS solo redibuja su menú al recibir una tecla. Para que salga el BIOS, arranca con la opción SOL activada.":
+    "Black screen? Press an arrow key: the BIOS only redraws its menu when it gets a key. To see the BIOS here, boot with the SOL option ticked.",
 };

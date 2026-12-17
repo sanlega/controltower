@@ -1,0 +1,16 @@
+import { describe, expect, it } from 'vitest'
+import { createSolDecoder, decodeCp437 } from './decode'
+
+describe('SOL decoding', () => {
+  it('maps CP437 box drawing used by BIOS menus', () => {
+    expect(decodeCp437(new Uint8Array([0xda, 0xc4, 0xbf, 0xb3, 0x18, 0x19, 0x41]))).toBe('┌─┐│↑↓A')
+  })
+  it('keeps UTF-8 (even split across chunks) and switches to CP437 on invalid bytes', () => {
+    const d = createSolDecoder()
+    const e = new TextEncoder().encode('día ─')
+    expect(d.decode(e.slice(0, 2)) + d.decode(e.slice(2))).toBe('día ─')
+    // Real HP Startup Menu bytes: a run of 0xC4 (horizontal line) is not valid UTF-8.
+    expect(d.decode(new Uint8Array([0x1b, 0x5b, 0x32, 0x4a, 0xc4, 0xc4]))).toBe('\x1b[2J──')
+    expect(d.decode(new Uint8Array([0xb3]))).toBe('│')
+  })
+})
