@@ -875,3 +875,103 @@ async fn roles_limit_what_each_user_can_do() {
         StatusCode::NO_CONTENT
     );
 }
+
+#[tokio::test]
+async fn two_factor_setup_login_and_disable() {
+    use amt_control::auth::totp;
+    use reqwest::Method as M;
+    let s = start().await;
+    let c = Client::login(&s.base).await;
+    let (st, setup) = c.send(M::POST, "/auth/2fa/setup", None, true).await;
+    assert_eq!(st, StatusCode::OK, "{setup}");
+    let key = totp::base32_decode(setup["secret"].as_str().unwrap()).unwrap();
+    assert!(
+        setup["otpauth_uri"]
+            .as_str()
+            .unwrap()
+            .starts_with("otpauth://totp/")
+    );
+    let code = |step: u64| format!("{:06}", totp::code_at(&key, step));
+    let now = totp::now_step();
+    let (st, _) = c
+        .send(
+            M::POST,
+            "/auth/2fa/enable",
+            Some(json!({"code": "000000"})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "wrong code keeps 2FA off");
+    let (st, _) = c
+        .send(
+            M::POST,
+            "/auth/2fa/enable",
+            Some(json!({"code": code(now)})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    assert_eq!(
+        c.send(M::GET, "/auth/me", None, false).await.1["totp_enabled"],
+        true
+    );
+
+    let login = |body: Value| {
+        let base = s.base.clone();
+        async move {
+            let r = reqwest::Client::new()
+                .post(format!("{base}/api/v1/auth/login"))
+                .header("content-type", "application/json")
+                .body(body.to_string())
+                .send()
+                .await
+                .unwrap();
+            let st = r.status();
+            (
+                st,
+                serde_json::from_str::<Value>(&r.text().await.unwrap()).unwrap(),
+            )
+        }
+    };
+    let (st, b) = login(json!({"username": "admin", "password": ADMIN_PW})).await;
+    assert_eq!(
+        (st, b["error"]["code"].as_str()),
+        (StatusCode::UNAUTHORIZED, Some("totp_required"))
+    );
+    let (st, b) =
+        login(json!({"username": "admin", "password": ADMIN_PW, "code": code(now)})).await;
+    assert_eq!(
+        (st, b["error"]["code"].as_str()),
+        (StatusCode::UNAUTHORIZED, Some("invalid_totp")),
+        "replayed code"
+    );
+    let (st, _) =
+        login(json!({"username": "admin", "password": ADMIN_PW, "code": code(now + 1)})).await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, _) = c
+        .send(
+            M::POST,
+            "/auth/2fa/disable",
+            Some(json!({"password": "wrong-password", "code": code(now + 1)})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    // Admin reset (lost phone) also turns it off.
+    let id = c.send(M::GET, "/users", None, false).await.1[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (st, _) = c
+        .send(
+            M::PATCH,
+            &format!("/users/{id}"),
+            Some(json!({"reset_2fa": true})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = login(json!({"username": "admin", "password": ADMIN_PW})).await;
+    assert_eq!(st, StatusCode::OK);
+}

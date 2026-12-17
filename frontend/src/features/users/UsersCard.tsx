@@ -1,13 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trash2, UserPlus } from 'lucide-react'
 import { useState } from 'react'
-import { Button, Card, CardHeader, confirmAction, ErrorBox, Input, Select, toast } from '@/components/ui'
+import { Badge, Button, Card, CardHeader, confirmAction, ErrorBox, Input, Select, toast } from '@/components/ui'
 import { api, errorMessage } from '@/lib/api'
 import { t } from '@/lib/i18n'
 import type { Role } from '@/stores/auth'
 import { useAuth } from '@/stores/auth'
 
-type User = { id: string; username: string; role: Role; created_at: string }
+type User = { id: string; username: string; role: Role; created_at: string; totp_enabled: boolean }
 
 export const roleLabel = (r: Role) => (r === 'admin' ? t('Administrador') : r === 'operator' ? t('Operador') : t('Solo lectura'))
 
@@ -67,7 +67,25 @@ export function UsersCard() {
               <span className="flex-1 truncate">
                 {u.username}
                 {u.username === me && <span className="ml-1 text-xs text-muted">({t('tú')})</span>}
+                {u.totp_enabled && (
+                  <Badge tone="ok" className="ml-2">
+                    2FA
+                  </Badge>
+                )}
               </span>
+              {u.totp_enabled && u.username !== me && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  title={t('Para cuando el usuario pierde el móvil: podrá entrar solo con la contraseña y volver a configurarla.')}
+                  onClick={async () => {
+                    if (await confirmAction({ title: t('¿Quitar la verificación en dos pasos de {name}?', { name: u.username }), message: t('Podrá entrar solo con la contraseña y volver a configurarla.') }))
+                      await act(() => api.patch(`/users/${u.id}`, { reset_2fa: true }), t('Verificación en dos pasos quitada'))
+                  }}
+                >
+                  {t('Quitar 2FA')}
+                </Button>
+              )}
               <div className="w-40">
                 <RoleSelect value={u.role} onChange={(role) => act(() => api.patch(`/users/${u.id}`, { role }), t('Rol cambiado'))} />
               </div>

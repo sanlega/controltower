@@ -65,14 +65,15 @@ async fn log(st: &AppState, u: &AuthUser, action: &str, details: Value) {
 }
 
 pub async fn list(State(st): State<AppState>, _u: AuthUser) -> ApiResult<Json<Value>> {
-    let rows: Vec<(String, String, String, String)> =
-        sqlx::query_as("SELECT id, username, role, created_at FROM users ORDER BY username")
+    let rows: Vec<(String, String, String, String, bool)> =
+        sqlx::query_as("SELECT id, username, role, created_at, totp_secret IS NOT NULL FROM users ORDER BY username")
             .fetch_all(&st.db)
             .await?;
     Ok(Json(json!(
         rows.into_iter()
-            .map(|(id, username, role, created_at)| json!({
+            .map(|(id, username, role, created_at, totp)| json!({
                 "id": id, "username": username, "role": role, "created_at": created_at,
+                "totp_enabled": totp,
             }))
             .collect::<Vec<_>>()
     )))
@@ -125,6 +126,9 @@ pub async fn create(
 pub struct UpdateUser {
     role: Option<Role>,
     password: Option<String>,
+    /// Turn off the user's two-factor (lost phone).
+    #[serde(default)]
+    reset_2fa: bool,
 }
 
 pub async fn update(
@@ -165,6 +169,12 @@ pub async fn update(
             .execute(&st.db)
             .await?;
     }
+    if req.reset_2fa {
+        sqlx::query("UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_last_step = NULL WHERE id = ?")
+            .bind(&id)
+            .execute(&st.db)
+            .await?;
+    }
     // New password or role: the user signs in again (not for one's own role-less edit).
     if req.password.is_some() || req.role.is_some_and(|r| r.as_str() != role) {
         revoke_sessions(&st, &id).await?;
@@ -173,7 +183,7 @@ pub async fn update(
         &st,
         &u,
         "user.update",
-        json!({ "username": username, "role": req.role, "password_changed": req.password.is_some() }),
+        json!({ "username": username, "role": req.role, "password_changed": req.password.is_some(), "reset_2fa": req.reset_2fa }),
     )
     .await;
     Ok(Json(json!({ "id": id, "username": username })))

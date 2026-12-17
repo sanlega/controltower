@@ -80,10 +80,7 @@ pub fn allowed(role: Role, method: &Method, path: &str) -> bool {
         Role::Admin => true,
         Role::Operator => !admin_only(method, path),
         // Viewers read; the only writes they may do concern their own session.
-        Role::Viewer => {
-            (safe && !admin_only(method, path))
-                || matches!(path, "/auth/logout" | "/auth/change-password")
-        }
+        Role::Viewer => (safe && !admin_only(method, path)) || path.starts_with("/auth/"),
     }
 }
 
@@ -236,14 +233,22 @@ pub fn routes() -> Router<AppState> {
         .route("/logout", post(logout))
         .route("/me", get(me))
         .route("/change-password", post(change_password))
+        .route("/2fa/setup", post(twofa::setup))
+        .route("/2fa/enable", post(twofa::enable))
+        .route("/2fa/disable", post(twofa::disable))
 }
 
+pub mod totp;
+pub mod twofa;
 pub mod users;
 
 #[derive(Deserialize)]
 struct LoginReq {
     username: String,
     password: String,
+    /// TOTP code, required when the user has two-factor enabled.
+    #[serde(default)]
+    code: Option<String>,
 }
 
 async fn login(
@@ -308,6 +313,35 @@ async fn login(
             "usuario o contraseña incorrectos",
         ));
     };
+    if let Some((key, last)) = twofa::secret_of(&st, &uid).await? {
+        let Some(code) = req.code.as_deref().filter(|c| !c.trim().is_empty()) else {
+            return Err(ApiError::new(
+                StatusCode::UNAUTHORIZED,
+                "totp_required",
+                "introduce el código de tu app de autenticación",
+            ));
+        };
+        if !twofa::check_code(&st, &uid, &key, last, code).await? {
+            st.login_limiter.fail(&ip);
+            st.login_limiter.fail(&ukey);
+            audit::record(
+                &st.db,
+                Some(&username),
+                None,
+                "auth.login",
+                "failure",
+                Some("invalid_totp"),
+                &corr,
+                None,
+            )
+            .await;
+            return Err(ApiError::new(
+                StatusCode::UNAUTHORIZED,
+                "invalid_totp",
+                "código de verificación incorrecto",
+            ));
+        }
+    }
     st.login_limiter.reset(&ip);
     st.login_limiter.reset(&ukey);
 
@@ -375,8 +409,14 @@ async fn logout(
     ))
 }
 
-async fn me(user: AuthUser) -> Json<serde_json::Value> {
-    Json(json!({ "username": user.username, "csrf_token": user.csrf, "role": user.role }))
+async fn me(State(st): State<AppState>, user: AuthUser) -> ApiResult<Json<serde_json::Value>> {
+    let totp: bool = sqlx::query_scalar("SELECT totp_secret IS NOT NULL FROM users WHERE id = ?")
+        .bind(&user.id)
+        .fetch_one(&st.db)
+        .await?;
+    Ok(Json(json!({
+        "username": user.username, "csrf_token": user.csrf, "role": user.role, "totp_enabled": totp,
+    })))
 }
 
 #[derive(Deserialize)]

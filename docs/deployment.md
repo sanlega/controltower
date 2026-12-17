@@ -65,6 +65,10 @@ El primer arranque crea el administrador de `ADMIN_USERNAME`/`ADMIN_PASSWORD`. L
 
 El servidor comprueba el rol en cada petición; la interfaz solo oculta lo que no se puede usar. Cambiar el rol o la contraseña de un usuario cierra sus sesiones. No se puede borrar ni degradar al último administrador.
 
+### Verificación en dos pasos (TOTP)
+
+Cada usuario la activa en **Configuración → Verificación en dos pasos**: escanea el QR con una app (Google Authenticator, Aegis, 1Password…) y confirma con un código. Desde entonces el inicio de sesión pide el código de 6 dígitos. El secreto se guarda cifrado (AES-256-GCM, como las contraseñas de AMT), cada código vale una sola vez y se aceptan ±30 s de desfase. Si alguien pierde el móvil, un administrador pulsa **Quitar 2FA** en la lista de usuarios.
+
 ## Buscar equipos en la red
 
 **Panel → Buscar en la red** escanea `AMT_ALLOWED_CIDRS` (o una subred dentro de ellas, como máximo 4096 direcciones) buscando los puertos 16992/16993 permitidos. De cada puerto abierto lee solo la cabecera `Server` de `GET /`, que trae la versión de AMT; no envía credenciales. Los equipos ya registrados salen enlazados; el resto se añade con un clic (el formulario llega con la IP rellena y falta la contraseña). Cada escaneo queda en la auditoría (`discovery.scan`).

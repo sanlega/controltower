@@ -538,4 +538,30 @@ export const en: Record<string, string> = {
   "Usuario borrado": "User deleted",
   "Contraseña (mín. 10)": "Password (min. 10)",
   "Cambiar mi contraseña": "Change my password",
+  "Verificación en dos pasos activada": "Two-step verification enabled",
+  "Verificación en dos pasos desactivada": "Two-step verification disabled",
+  "Código de verificación": "Verification code",
+  "Verificación en dos pasos": "Two-step verification",
+  Activada: "On",
+  Desactivada: "Off",
+  "Para desactivarla, confirma con tu contraseña y un código actual.":
+    "To turn it off, confirm with your password and a current code.",
+  Desactivar: "Turn off",
+  "Escanea el código con tu app (Google Authenticator, Aegis, 1Password…) y escribe el código que muestre.":
+    "Scan the code with your app (Google Authenticator, Aegis, 1Password…) and type the code it shows.",
+  "O introduce esta clave a mano:": "Or enter this key by hand:",
+  Activar: "Turn on",
+  "Además de la contraseña, el inicio de sesión pedirá un código de 6 dígitos de una app del móvil.":
+    "Besides the password, sign-in will ask for a 6-digit code from a phone app.",
+  Configurar: "Set up",
+  "Para cuando el usuario pierde el móvil: podrá entrar solo con la contraseña y volver a configurarla.":
+    "For when the user loses their phone: they can sign in with the password only and set it up again.",
+  "¿Quitar la verificación en dos pasos de {name}?":
+    "Remove two-step verification from {name}?",
+  "Podrá entrar solo con la contraseña y volver a configurarla.":
+    "They can sign in with the password only and set it up again.",
+  "Verificación en dos pasos quitada": "Two-step verification removed",
+  "Quitar 2FA": "Remove 2FA",
+  "Los 6 dígitos de tu app de autenticación.":
+    "The 6 digits from your authenticator app.",
 };
