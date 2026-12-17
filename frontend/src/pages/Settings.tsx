@@ -7,6 +7,7 @@ import { formatBytes } from '@/lib/utils'
 import { useAuth, useIsAdmin } from '@/stores/auth'
 import { UsersCard } from '@/features/users/UsersCard'
 import { TwoFactorCard } from '@/features/twofa/TwoFactorCard'
+import { TokensCard } from '@/features/tokens/TokensCard'
 import { t } from '@/lib/i18n'
 import { NotificationsCard } from '@/features/notify/NotificationsCard'
 
@@ -68,6 +69,7 @@ export function SettingsPage() {
       <PageHeader title={t('Configuración')} subtitle={t('Los parámetros del servidor se cambian con variables de entorno (ver docs/deployment.md).')} />
       <div className="grid gap-4 p-6 lg:grid-cols-2">
         <TwoFactorCard />
+        <TokensCard />
         {isAdmin && <UsersCard />}
         {isAdmin && <NotificationsCard />}
         <Card>

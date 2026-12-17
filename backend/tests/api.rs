@@ -824,6 +824,9 @@ async fn roles_limit_what_each_user_can_do() {
         lec.send(M::GET, "/audit", None, false).await.0,
         StatusCode::FORBIDDEN
     );
+    // Account endpoints under /auth work for every role (regression: nested-router paths).
+    let (st, _) = lec.send(M::POST, "/auth/2fa/setup", None, true).await;
+    assert_eq!(st, StatusCode::OK);
 
     // The last admin cannot be demoted or deleted; nobody deletes themselves.
     let (st, _) = admin
@@ -995,4 +998,112 @@ async fn tailscale_login_is_off_without_socket() {
         .unwrap()
         .status();
     assert_eq!(st, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn api_tokens_act_with_capped_role() {
+    use reqwest::Method as M;
+    let s = start().await;
+    let c = Client::login(&s.base).await;
+    let (st, t) = c
+        .send(
+            M::POST,
+            "/tokens",
+            Some(json!({"name": "Home Assistant", "role": "operator"})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED, "{t}");
+    let token = t["token"].as_str().unwrap().to_string();
+    assert!(token.starts_with("amtc_"));
+    let list = c.send(M::GET, "/tokens", None, false).await.1;
+    assert!(
+        list[0].get("token").is_none() && list[0].get("token_hash").is_none(),
+        "never listed again"
+    );
+
+    let call = |m: M, path: &str, body: Option<Value>| {
+        let rq = reqwest::Client::new()
+            .request(m, format!("{}/api/v1{path}", s.base))
+            .bearer_auth(&token);
+        let rq = match body {
+            Some(b) => rq
+                .header("content-type", "application/json")
+                .body(b.to_string()),
+            None => rq,
+        };
+        async move { rq.send().await.unwrap().status() }
+    };
+    assert_eq!(call(M::GET, "/devices", None).await, StatusCode::OK);
+    assert_eq!(
+        call(
+            M::POST,
+            "/devices",
+            Some(
+                json!({"name": "x", "host": "10.250.0.9", "username": "admin", "password": AMT_PW})
+            )
+        )
+        .await,
+        StatusCode::FORBIDDEN,
+        "operator token cannot add devices"
+    );
+    assert_eq!(call(M::GET, "/auth/me", None).await, StatusCode::FORBIDDEN);
+    assert_eq!(
+        call(
+            M::POST,
+            "/tokens",
+            Some(json!({"name": "n", "role": "admin"}))
+        )
+        .await,
+        StatusCode::FORBIDDEN
+    );
+    let bad = reqwest::Client::new()
+        .get(format!("{}/api/v1/devices", s.base))
+        .bearer_auth("amtc_nope")
+        .send()
+        .await
+        .unwrap()
+        .status();
+    assert_eq!(bad, StatusCode::UNAUTHORIZED);
+
+    // A viewer cannot mint a stronger token.
+    c.send(
+        M::POST,
+        "/users",
+        Some(json!({"username": "lec2", "password": "password-123", "role": "viewer"})),
+        true,
+    )
+    .await;
+    let v = Client::login_as(&s.base, "lec2", "password-123").await;
+    let (st, _) = v
+        .send(
+            M::POST,
+            "/tokens",
+            Some(json!({"name": "n", "role": "operator"})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, _) = v
+        .send(
+            M::POST,
+            "/tokens",
+            Some(json!({"name": "n", "role": "viewer"})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    let id = t["id"].as_str().unwrap();
+    assert_eq!(
+        c.send(M::DELETE, &format!("/tokens/{id}"), None, true)
+            .await
+            .0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        call(M::GET, "/devices", None).await,
+        StatusCode::UNAUTHORIZED,
+        "revoked"
+    );
 }

@@ -78,6 +78,48 @@ Con `TAILSCALE_SOCKET` definido, la pantalla de inicio muestra **Entrar con Tail
 - Windows: `TAILSCALE_SOCKET=\\.\pipe\ProtectedPrefix\Administrators\Tailscale\tailscaled`.
 - Para escuchar en la tailnet, `APP_BIND` debe incluir esa interfaz (p. ej. `0.0.0.0:8080`) y el puerto publicado.
 
+### Tokens de API y Home Assistant
+
+En **Configuración → Tokens de API** cada usuario crea tokens para scripts. El token se muestra una sola vez (solo se guarda su hash), actúa como su dueño con el rol elegido (nunca más que el del dueño, también si después lo degradan) y no puede gestionar la cuenta ni otros tokens. Se usa con la cabecera `Authorization: Bearer amtc_…`; sin cookies, así que no hace falta CSRF.
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" https://ssm.example/api/v1/devices
+curl -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+     -d '{"action":"on","confirm":true}' https://ssm.example/api/v1/devices/<id>/power
+```
+
+Acciones de energía: `on`, `off`, `reset`, `power_cycle`, `graceful_off`, `graceful_reset`. El estado está en `status.power_state` de `GET /devices/<id>` (`on`, `off`, `sleep`, `hibernate`, `unknown`).
+
+Home Assistant (`configuration.yaml`; crea un token de rol **Operador** y guárdalo en `secrets.yaml` como `amt_token: "Bearer amtc_…"`):
+
+```yaml
+switch:
+  - platform: rest
+    name: PC aula 1
+    resource: https://ssm.example/api/v1/devices/<id>/power
+    state_resource: https://ssm.example/api/v1/devices/<id>
+    method: post
+    headers:
+      Authorization: !secret amt_token
+      Content-Type: application/json
+    body_on: '{"action":"on","confirm":true}'
+    body_off: '{"action":"graceful_off","confirm":true}'
+    is_on_template: "{{ value_json.status.power_state == 'on' }}"
+    scan_interval: 30
+
+sensor:
+  - platform: rest
+    name: PC aula 1 AMT
+    resource: https://ssm.example/api/v1/devices/<id>
+    headers:
+      Authorization: !secret amt_token
+    value_template: "{{ value_json.status.power_state }}"
+    json_attributes_path: "$.status"
+    json_attributes: [amt_state, latency_ms, last_ok_at]
+```
+
+`graceful_off` pide al sistema operativo que se apague; usa `off` para un corte inmediato.
+
 ## Buscar equipos en la red
 
 **Panel → Buscar en la red** escanea `AMT_ALLOWED_CIDRS` (o una subred dentro de ellas, como máximo 4096 direcciones) buscando los puertos 16992/16993 permitidos. De cada puerto abierto lee solo la cabecera `Server` de `GET /`, que trae la versión de AMT; no envía credenciales. Los equipos ya registrados salen enlazados; el resto se añade con un clic (el formulario llega con la IP rellena y falta la contraseña). Cada escaneo queda en la auditoría (`discovery.scan`).

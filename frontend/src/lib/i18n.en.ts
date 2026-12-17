@@ -569,4 +569,21 @@ export const en: Record<string, string> = {
     "Tailscale login allowed to sign in as {name} (e.g. ana@github). Empty = none.",
   "Tailscale actualizado": "Tailscale updated",
   "Entrar con Tailscale": "Sign in with Tailscale",
+  "¿Revocar el token {name}?": "Revoke token {name}?",
+  "Lo que lo use dejará de funcionar al momento.":
+    "Anything using it stops working right away.",
+  "Token revocado": "Token revoked",
+  "Tokens de API": "API tokens",
+  "Para scripts y Home Assistant: cabecera «Authorization: Bearer <token>». El token actúa como tú, con el rol que elijas (nunca más que el tuyo). Ejemplos en docs/deployment.md.":
+    "For scripts and Home Assistant: header “Authorization: Bearer <token>”. The token acts as you, with the role you choose (never more than yours). Examples in docs/deployment.md.",
+  "Cópialo ahora: no se volverá a mostrar.":
+    "Copy it now: it will not be shown again.",
+  Copiar: "Copy",
+  Copiado: "Copied",
+  Hecho: "Done",
+  "usado {when}": "used {when}",
+  "sin usar": "never used",
+  Revocar: "Revoke",
+  "Nombre (p. ej. Home Assistant)": "Name (e.g. Home Assistant)",
+  Crear: "Create",
 };

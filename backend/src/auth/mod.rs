@@ -41,6 +41,21 @@ pub enum Role {
 }
 
 impl Role {
+    fn rank(self) -> u8 {
+        match self {
+            Role::Viewer => 0,
+            Role::Operator => 1,
+            Role::Admin => 2,
+        }
+    }
+    /// The lesser of two roles (a token never exceeds its owner).
+    pub fn min(self, other: Role) -> Role {
+        if self.rank() <= other.rank() {
+            self
+        } else {
+            other
+        }
+    }
     pub fn parse(s: &str) -> Option<Role> {
         match s {
             "admin" => Some(Role::Admin),
@@ -80,7 +95,11 @@ pub fn allowed(role: Role, method: &Method, path: &str) -> bool {
         Role::Admin => true,
         Role::Operator => !admin_only(method, path),
         // Viewers read; the only writes they may do concern their own session.
-        Role::Viewer => (safe && !admin_only(method, path)) || path.starts_with("/auth/"),
+        Role::Viewer => {
+            (safe && !admin_only(method, path))
+                || path.starts_with("/auth/")
+                || path.starts_with("/tokens")
+        }
     }
 }
 
@@ -89,6 +108,20 @@ impl FromRequestParts<AppState> for AuthUser {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, st: &AppState) -> Result<Self, Self::Rejection> {
+        // Nested routers strip their prefix from `parts.uri`; role rules need the full path.
+        let full_path = parts
+            .extensions
+            .get::<axum::extract::OriginalUri>()
+            .map(|u| u.path().to_string())
+            .unwrap_or_else(|| parts.uri.path().to_string());
+        if let Some(bearer) = parts
+            .headers
+            .get(axum::http::header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "))
+        {
+            return tokens::authenticate(st, bearer.trim(), &parts.method, &full_path).await;
+        }
         let jar = CookieJar::from_headers(&parts.headers);
         let token = jar
             .get(COOKIE)
@@ -121,8 +154,7 @@ impl FromRequestParts<AppState> for AuthUser {
         if parts.headers.contains_key(axum::http::header::UPGRADE) && !same_origin(parts) {
             return Err(ApiError::forbidden("origen no permitido"));
         }
-        let path = parts.uri.path();
-        let path = path.strip_prefix("/api/v1").unwrap_or(path);
+        let path = full_path.strip_prefix("/api/v1").unwrap_or(&full_path);
         if !allowed(role, &parts.method, path) {
             return Err(ApiError::forbidden(format!(
                 "tu rol ({}) no permite esta acción",
@@ -241,6 +273,7 @@ pub fn routes() -> Router<AppState> {
 }
 
 pub mod tailscale;
+pub mod tokens;
 pub mod totp;
 pub mod twofa;
 pub mod users;

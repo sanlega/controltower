@@ -95,6 +95,11 @@ pub fn routes() -> Router<AppState> {
         )
         .route("/images/{id}", delete(media::delete_image))
         .route("/audit", get(audit::list))
+        .route(
+            "/tokens",
+            get(auth::tokens::list).post(auth::tokens::create),
+        )
+        .route("/tokens/{id}", delete(auth::tokens::delete))
         .route("/users", get(auth::users::list).post(auth::users::create))
         .route(
             "/users/{id}",
