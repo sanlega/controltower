@@ -65,15 +65,15 @@ async fn log(st: &AppState, u: &AuthUser, action: &str, details: Value) {
 }
 
 pub async fn list(State(st): State<AppState>, _u: AuthUser) -> ApiResult<Json<Value>> {
-    let rows: Vec<(String, String, String, String, bool)> =
-        sqlx::query_as("SELECT id, username, role, created_at, totp_secret IS NOT NULL FROM users ORDER BY username")
+    let rows: Vec<(String, String, String, String, bool, Option<String>)> =
+        sqlx::query_as("SELECT id, username, role, created_at, totp_secret IS NOT NULL, tailscale_login FROM users ORDER BY username")
             .fetch_all(&st.db)
             .await?;
     Ok(Json(json!(
         rows.into_iter()
-            .map(|(id, username, role, created_at, totp)| json!({
+            .map(|(id, username, role, created_at, totp, tl)| json!({
                 "id": id, "username": username, "role": role, "created_at": created_at,
-                "totp_enabled": totp,
+                "totp_enabled": totp, "tailscale_login": tl,
             }))
             .collect::<Vec<_>>()
     )))
@@ -129,6 +129,8 @@ pub struct UpdateUser {
     /// Turn off the user's two-factor (lost phone).
     #[serde(default)]
     reset_2fa: bool,
+    /// Tailscale login ("alice@github") allowed to sign in as this user; "" removes it.
+    tailscale_login: Option<String>,
 }
 
 pub async fn update(
@@ -169,6 +171,18 @@ pub async fn update(
             .execute(&st.db)
             .await?;
     }
+    if let Some(tl) = &req.tailscale_login {
+        let tl = tl.trim().to_lowercase();
+        if tl.len() > 254 || tl.contains(char::is_whitespace) {
+            return Err(ApiError::bad_request("login de Tailscale inválido"));
+        }
+        sqlx::query("UPDATE users SET tailscale_login = ?, updated_at = ? WHERE id = ?")
+            .bind((!tl.is_empty()).then_some(tl))
+            .bind(now())
+            .bind(&id)
+            .execute(&st.db)
+            .await?;
+    }
     if req.reset_2fa {
         sqlx::query("UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_last_step = NULL WHERE id = ?")
             .bind(&id)
@@ -183,7 +197,7 @@ pub async fn update(
         &st,
         &u,
         "user.update",
-        json!({ "username": username, "role": req.role, "password_changed": req.password.is_some(), "reset_2fa": req.reset_2fa }),
+        json!({ "username": username, "role": req.role, "password_changed": req.password.is_some(), "reset_2fa": req.reset_2fa, "tailscale_login": req.tailscale_login }),
     )
     .await;
     Ok(Json(json!({ "id": id, "username": username })))

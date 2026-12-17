@@ -975,3 +975,24 @@ async fn two_factor_setup_login_and_disable() {
     let (st, _) = login(json!({"username": "admin", "password": ADMIN_PW})).await;
     assert_eq!(st, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn tailscale_login_is_off_without_socket() {
+    let s = start().await;
+    let r: Value = reqwest::get(format!("{}/api/v1/auth/methods", s.base))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(r["tailscale"], false);
+    let st = reqwest::Client::new()
+        .post(format!("{}/api/v1/auth/tailscale", s.base))
+        .header("content-type", "application/json")
+        .body("{}")
+        .send()
+        .await
+        .unwrap()
+        .status();
+    assert_eq!(st, StatusCode::NOT_FOUND);
+}

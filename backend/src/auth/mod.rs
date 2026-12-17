@@ -233,11 +233,14 @@ pub fn routes() -> Router<AppState> {
         .route("/logout", post(logout))
         .route("/me", get(me))
         .route("/change-password", post(change_password))
+        .route("/methods", get(methods))
+        .route("/tailscale", post(tailscale_login))
         .route("/2fa/setup", post(twofa::setup))
         .route("/2fa/enable", post(twofa::enable))
         .route("/2fa/disable", post(twofa::disable))
 }
 
+pub mod tailscale;
 pub mod totp;
 pub mod twofa;
 pub mod users;
@@ -344,29 +347,42 @@ async fn login(
     }
     st.login_limiter.reset(&ip);
     st.login_limiter.reset(&ukey);
+    start_session(&st, jar, &uid, &username, &role, &ip, "password", &corr).await
+}
 
+/// Create a session for a verified user: cookie + CSRF token, audited as auth.login.
+async fn start_session(
+    st: &AppState,
+    jar: CookieJar,
+    uid: &str,
+    username: &str,
+    role: &str,
+    ip: &str,
+    method: &str,
+    corr: &str,
+) -> ApiResult<(CookieJar, Json<serde_json::Value>)> {
     let token = random_token();
     let csrf = random_token();
     let ts = now();
     sqlx::query("INSERT INTO sessions (id, user_id, csrf_token, created_at, expires_at, last_seen_at, ip) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .bind(sha256_hex(&token))
-        .bind(&uid)
+        .bind(uid)
         .bind(&csrf)
         .bind(&ts)
         .bind(ts_in(st.cfg.session_ttl))
         .bind(&ts)
-        .bind(&ip)
+        .bind(ip)
         .execute(&st.db)
         .await?;
     audit::record(
         &st.db,
-        Some(&username),
+        Some(username),
         None,
         "auth.login",
         "success",
         None,
-        &corr,
-        None,
+        corr,
+        Some(json!({ "method": method })),
     )
     .await;
 
@@ -381,6 +397,63 @@ async fn login(
         jar.add(cookie),
         Json(json!({ "username": username, "csrf_token": csrf, "role": role })),
     ))
+}
+
+/// GET /auth/methods (public) — which sign-in methods the login page should offer.
+async fn methods(State(st): State<AppState>) -> Json<serde_json::Value> {
+    Json(json!({ "password": true, "tailscale": st.cfg.tailscale_socket.is_some() }))
+}
+
+/// POST /auth/tailscale (JSON body, so a cross-site form cannot trigger it) — sign in as the
+/// app user mapped to the caller's Tailscale identity. Tailscale already authenticated the
+/// person and device, so no TOTP is asked here.
+async fn tailscale_login(
+    State(st): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    jar: CookieJar,
+    Json(_): Json<serde_json::Value>,
+) -> ApiResult<(CookieJar, Json<serde_json::Value>)> {
+    let socket =
+        st.cfg.tailscale_socket.clone().ok_or_else(|| {
+            ApiError::not_found("el inicio de sesión con Tailscale no está activado")
+        })?;
+    let ip = peer.ip().to_string();
+    if st.login_limiter.blocked(&ip) {
+        return Err(ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "rate_limited",
+            "demasiados intentos; espera 15 minutos",
+        ));
+    }
+    let corr = uuid::Uuid::new_v4().to_string();
+    let login = tailscale::whois(&socket, peer)
+        .await
+        .map_err(|e| ApiError::new(StatusCode::UNAUTHORIZED, "tailscale_unavailable", e))?;
+    let row: Option<(String, String, String)> =
+        sqlx::query_as("SELECT id, username, role FROM users WHERE tailscale_login = ?")
+            .bind(&login)
+            .fetch_optional(&st.db)
+            .await?;
+    let Some((uid, username, role)) = row else {
+        st.login_limiter.fail(&ip);
+        audit::record(
+            &st.db,
+            None,
+            None,
+            "auth.login",
+            "failure",
+            Some("tailscale_unmapped"),
+            &corr,
+            Some(json!({ "method": "tailscale", "tailscale_login": login })),
+        )
+        .await;
+        return Err(ApiError::new(
+            StatusCode::UNAUTHORIZED,
+            "tailscale_unmapped",
+            format!("{login} no está asociado a ningún usuario; pídeselo a un administrador"),
+        ));
+    };
+    start_session(&st, jar, &uid, &username, &role, &ip, "tailscale", &corr).await
 }
 
 async fn logout(

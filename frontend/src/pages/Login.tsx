@@ -1,4 +1,5 @@
 import { Monitor } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button, ErrorBox, Field, Input } from '@/components/ui'
 import { api, ApiError } from '@/lib/api'
@@ -14,6 +15,19 @@ export function LoginPage() {
   const [needCode, setNeedCode] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
+  const methods = useQuery({ queryKey: ['auth-methods'], queryFn: () => api.get<{ tailscale: boolean }>('/auth/methods') })
+  const tailscale = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const r = await api.post<{ username: string; csrf_token: string; role: Role }>('/auth/tailscale', {})
+      set(r.username, r.csrf_token, r.role)
+    } catch (err) {
+      setError(err)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -70,6 +84,11 @@ export function LoginPage() {
         <Button type="submit" variant="primary" className="w-full" loading={busy} disabled={!username || !password || (needCode && code.length !== 6)}>
           {t('Iniciar sesión')}
         </Button>
+        {methods.data?.tailscale && (
+          <Button type="button" variant="outline" className="w-full" loading={busy} onClick={tailscale}>
+            {t('Entrar con Tailscale')}
+          </Button>
+        )}
       </form>
     </div>
   )

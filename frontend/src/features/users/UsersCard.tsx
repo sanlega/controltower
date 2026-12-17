@@ -7,7 +7,7 @@ import { t } from '@/lib/i18n'
 import type { Role } from '@/stores/auth'
 import { useAuth } from '@/stores/auth'
 
-type User = { id: string; username: string; role: Role; created_at: string; totp_enabled: boolean }
+type User = { id: string; username: string; role: Role; created_at: string; totp_enabled: boolean; tailscale_login: string | null }
 
 export const roleLabel = (r: Role) => (r === 'admin' ? t('Administrador') : r === 'operator' ? t('Operador') : t('Solo lectura'))
 
@@ -89,6 +89,17 @@ export function UsersCard() {
               <div className="w-40">
                 <RoleSelect value={u.role} onChange={(role) => act(() => api.patch(`/users/${u.id}`, { role }), t('Rol cambiado'))} />
               </div>
+              <Button
+                size="sm"
+                variant="ghost"
+                title={u.tailscale_login ?? t('Sin Tailscale')}
+                onClick={async () => {
+                  const tl = window.prompt(t('Login de Tailscale que puede entrar como {name} (p. ej. ana@github). Vacío = ninguno.', { name: u.username }), u.tailscale_login ?? '')
+                  if (tl !== null) await act(() => api.patch(`/users/${u.id}`, { tailscale_login: tl }), t('Tailscale actualizado'))
+                }}
+              >
+                {u.tailscale_login ? <span className="text-accent">Tailscale</span> : 'Tailscale'}
+              </Button>
               <Button
                 size="sm"
                 variant="ghost"

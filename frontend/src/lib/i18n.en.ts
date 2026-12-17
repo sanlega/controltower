@@ -564,4 +564,9 @@ export const en: Record<string, string> = {
   "Quitar 2FA": "Remove 2FA",
   "Los 6 dígitos de tu app de autenticación.":
     "The 6 digits from your authenticator app.",
+  "Sin Tailscale": "No Tailscale",
+  "Login de Tailscale que puede entrar como {name} (p. ej. ana@github). Vacío = ninguno.":
+    "Tailscale login allowed to sign in as {name} (e.g. ana@github). Empty = none.",
+  "Tailscale actualizado": "Tailscale updated",
+  "Entrar con Tailscale": "Sign in with Tailscale",
 };

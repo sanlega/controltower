@@ -30,6 +30,8 @@ pub struct Config {
     pub media_max_bytes: u64,
     pub session_ttl: Duration,
     pub secure_cookies: bool,
+    /// tailscaled LocalAPI socket (Unix socket or Windows named pipe); enables Tailscale login.
+    pub tailscale_socket: Option<String>,
 }
 
 #[derive(Clone)]
@@ -196,6 +198,7 @@ impl Config {
                 .unwrap_or_else(|| PathBuf::from("/data/images")),
             media_max_bytes: media_gb * 1024 * 1024 * 1024,
             session_ttl: Duration::from_secs(num("SESSION_TTL_HOURS", 12u64, &mut errors) * 3600),
+            tailscale_socket: var("TAILSCALE_SOCKET"),
         };
         if cfg.policy.cidrs.is_empty() {
             errors.push("AMT_ALLOWED_CIDRS no contiene ninguna red válida".into());
