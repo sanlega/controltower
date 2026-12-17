@@ -106,7 +106,11 @@ fn archiso(iso: &Iso) -> Option<Boot> {
             "arch",
             kernel,
             initrds,
-            &format!("archisobasedir={dir} archiso_http_srv={{base}}/ ip=dhcp"),
+            // net.ifnames=0 + BOOTIF (as Arch's own netboot does): otherwise udev renames eth0 while ipconfig
+            // is configuring it and the initramfs loops on "SIOCGIFFLAGS: No such device".
+            &format!(
+                "archisobasedir={dir} archiso_http_srv={{base}}/ ip=dhcp net.ifnames=0 BOOTIF=01-${{netX/mac:hexhyp}}"
+            ),
         ));
     }
     None

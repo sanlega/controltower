@@ -72,7 +72,7 @@ Despliegue: el PXE necesita la red del host para ver los broadcasts DHCP, pero l
 - `amt-control`: la web, como siempre (`PXE_LISTEN=false`).
 - `amt-pxe`: `APP_MODE=pxe`, `network_mode: host`; solo escucha UDP 67, 4011, 69 y TCP 8081 (`PXE_HTTP_PORT`) y comparte la base de datos. Lee los ajustes que guardas en la web cada 5 s y publica su estado, que la página *Arranque en red* muestra.
 
-En Dokploy basta con redesplegar: el dominio sigue configurado en el servicio `amt-control`. Si el firewall del host filtra, abre UDP 67, 69, 4011 y TCP 8081 hacia la LAN.
+En Dokploy basta con redesplegar: el dominio sigue configurado en el servicio `amt-control`. Si el firewall del host filtra, abre UDP 67, 69, 4011 y TCP 8081 hacia la LAN. Con UFW: `sudo ufw allow in on <iface> proto udp to any port 67,69,4011` y `sudo ufw allow in on <iface> from <lan>/24 to any port 8081 proto tcp`. Síntoma si falta el TCP 8081: el log muestra la oferta con la URL `boot.ipxe` pero ninguna petición HTTP, e iPXE acaba arrancando del disco.
 
 - El servidor HTTP de PXE **no pide sesión** (los equipos que arrancan no pueden iniciarla): solo responde con PXE activado, solo a IPs de `AMT_ALLOWED_CIDRS`, solo GET, y cada imagen va bajo una clave aleatoria en la URL. No lo publiques fuera de la LAN.
 - Si la IP detectada no es la de la LAN, fíjala en *Arranque en red → IP del servidor en la LAN*.
