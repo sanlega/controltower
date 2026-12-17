@@ -696,3 +696,38 @@ async fn scheduled_tasks_validate_and_run_now() {
         .await;
     assert_eq!(st, StatusCode::NO_CONTENT);
 }
+
+#[tokio::test]
+async fn discovery_scan_stays_inside_allowed_networks() {
+    let s = start().await;
+    let c = Client::login(&s.base).await;
+    let scan = |cidr: &'static str| {
+        c.send(
+            reqwest::Method::POST,
+            "/discovery/scan",
+            Some(json!({ "cidr": cidr })),
+            true,
+        )
+    };
+    let (st, _) = scan("192.168.50.0/24").await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "outside AMT_ALLOWED_CIDRS");
+    let (st, _) = scan("10.250.0.0/16").await;
+    assert_eq!(
+        st,
+        StatusCode::BAD_REQUEST,
+        "wider than the allowed network"
+    );
+    let (st, r) = scan("10.250.0.0/30").await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    assert_eq!(r["scanned"], 2);
+    assert!(r["found"].as_array().unwrap().is_empty());
+    let (st, _) = c
+        .send(
+            reqwest::Method::POST,
+            "/discovery/scan",
+            Some(json!({})),
+            false,
+        )
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "CSRF required");
+}

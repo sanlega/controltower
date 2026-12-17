@@ -10,6 +10,7 @@ pub mod bulk;
 pub mod config;
 pub mod db;
 pub mod devices;
+pub mod discovery;
 pub mod error;
 pub mod media;
 pub mod monitoring;

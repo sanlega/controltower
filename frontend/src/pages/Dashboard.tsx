@@ -1,9 +1,10 @@
-import { LayoutGrid, List, Monitor, Plus, RefreshCw, Search, Terminal } from 'lucide-react'
+import { LayoutGrid, List, Monitor, Plus, Radar, RefreshCw, Search, Terminal } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { BootMenu, PowerMenu } from '@/components/DeviceActions'
 import { DeviceForm } from '@/components/DeviceForm'
 import { PageHeader } from '@/components/Layout'
+import { DiscoverDialog } from '@/features/discovery/DiscoverDialog'
 import { PowerBadge } from '@/components/StatusBadges'
 import { Badge, Button, Card, Empty, ErrorBox, Input, Select, Spinner } from '@/components/ui'
 import { useDevices, useGroups, useOverview } from '@/hooks/queries'
@@ -32,6 +33,7 @@ export function DashboardPage() {
   const [state, setState] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [adding, setAdding] = useState(false)
+  const [discovering, setDiscovering] = useState(false)
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase()
@@ -63,6 +65,9 @@ export function DashboardPage() {
           <>
             <Button onClick={() => devices.refetch()} variant="ghost" size="icon" title={t('Refrescar')}>
               <RefreshCw className={cn('h-4 w-4', devices.isFetching && 'animate-spin')} />
+            </Button>
+            <Button variant="outline" onClick={() => setDiscovering(true)}>
+              <Radar className="h-4 w-4" /> {t('Buscar en la red')}
             </Button>
             <Button variant="primary" onClick={() => setAdding(true)}>
               <Plus className="h-4 w-4" /> {t('Añadir equipo')}
@@ -138,6 +143,7 @@ export function DashboardPage() {
         )}
       </div>
       {adding && <DeviceForm open onClose={() => setAdding(false)} />}
+      {discovering && <DiscoverDialog onClose={() => setDiscovering(false)} />}
     </div>
   )
 }

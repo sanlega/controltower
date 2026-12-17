@@ -53,6 +53,10 @@ Con la red *bridge* por defecto de Docker los broadcasts **no salen a la LAN**. 
 
 Además, el equipo debe tener Wake-on-LAN activado en la BIOS (en HP: «S5 Wake on LAN») y estar conectado por cable.
 
+## Buscar equipos en la red
+
+**Panel → Buscar en la red** escanea `AMT_ALLOWED_CIDRS` (o una subred dentro de ellas, como máximo 4096 direcciones) buscando los puertos 16992/16993 permitidos. De cada puerto abierto lee solo la cabecera `Server` de `GET /`, que trae la versión de AMT; no envía credenciales. Los equipos ya registrados salen enlazados; el resto se añade con un clic (el formulario llega con la IP rellena y falta la contraseña). Cada escaneo queda en la auditoría (`discovery.scan`).
+
 ## Notificaciones
 
 En **Ajustes → Notificaciones** se añaden canales; cada uno elige qué eventos recibe (equipo deja de responder / vuelve, cambio de energía, fallos en operaciones masivas o tareas programadas). "Probar" envía un mensaje de prueba.

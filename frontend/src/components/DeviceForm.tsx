@@ -7,18 +7,29 @@ import type { Device } from '@/lib/types'
 import { t } from '@/lib/i18n'
 
 /** Create (device undefined) or edit a device. Passwords are write-only: blank = keep current. */
-export function DeviceForm({ open, onClose, device }: { open: boolean; onClose: () => void; device?: Device }) {
+export function DeviceForm({
+  open,
+  onClose,
+  device,
+  initial,
+}: {
+  open: boolean
+  onClose: () => void
+  device?: Device
+  /** Prefill for a new device (e.g. from network discovery). */
+  initial?: { name?: string; host?: string; tls?: boolean; wsman_port?: number }
+}) {
   const qc = useQueryClient()
   const groups = useGroups()
   const [f, setF] = useState(() => ({
-    name: device?.name ?? '',
-    host: device?.host ?? '',
+    name: device?.name ?? initial?.name ?? '',
+    host: device?.host ?? initial?.host ?? '',
     username: device?.username ?? 'admin',
     password: '',
     rfb_password: '',
-    wsman_port: device?.wsman_port ?? 16992,
+    wsman_port: device?.wsman_port ?? initial?.wsman_port ?? 16992,
     redirection_port: device?.redirection_port ?? 16994,
-    tls: device?.tls ?? false,
+    tls: device?.tls ?? initial?.tls ?? false,
     kvm_transport: device?.kvm_transport ?? 'intel',
     keyboard_layout: device?.keyboard_layout ?? 'physical',
     notes: device?.notes ?? '',

@@ -491,4 +491,15 @@ export const en: Record<string, string> = {
     "Log BIOS progress to AMT events (ForcedProgressEvents)",
   "¿Pantalla en negro? Pulsa una flecha: el BIOS solo redibuja su menú al recibir una tecla. Para que salga el BIOS, arranca con la opción SOL activada.":
     "Black screen? Press an arrow key: the BIOS only redraws its menu when it gets a key. To see the BIOS here, boot with the SOL option ticked.",
+  "Buscar equipos AMT en la red": "Find AMT devices on the network",
+  "Red a escanear": "Network to scan",
+  "Vacío = todas las redes permitidas ({cidrs}). Solo se prueban los puertos 16992/16993, sin enviar credenciales.":
+    "Empty = every allowed network ({cidrs}). Only ports 16992/16993 are probed; no credentials are sent.",
+  Buscar: "Search",
+  "{n} direcciones en {s} s": "{n} addresses in {s} s",
+  "No se ha encontrado ningún equipo AMT.": "No AMT devices found.",
+  "AMT (versión desconocida)": "AMT (unknown version)",
+  "Ya añadido: {name}": "Already added: {name}",
+  "Buscar en la red": "Find on network",
+  Añadir: "Add",
 };

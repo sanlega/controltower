@@ -59,6 +59,7 @@ pub fn routes() -> Router<AppState> {
         .route("/devices/{id}/media/mount", post(media::mount))
         .route("/devices/{id}/media/unmount", post(media::unmount))
         .route("/devices/{id}/media/status", get(media::status))
+        .route("/discovery/scan", post(crate::discovery::scan))
         .route("/inventory", get(ops::all_inventory))
         .route("/sessions", get(all_sessions))
         .route("/groups", get(list_groups).post(create_group))
