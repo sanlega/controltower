@@ -63,7 +63,7 @@ pub async fn capabilities(c: &WsmanClient) -> Result<BootCaps, AmtError> {
 /// Extra next-boot flags.
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
 pub struct BootOptions {
-    /// Redirect BIOS/boot text to the SOL console. None = on for virtual media when SOL is available.
+    /// Redirect BIOS/boot text to the SOL console. None = on for BIOS setup and virtual media when SOL is available.
     #[serde(default)]
     pub use_sol: Option<bool>,
     /// ForcedProgressEvents: BIOS reports boot progress to AMT's event log.
@@ -79,7 +79,7 @@ impl BootOptions {
                 Err(AmtError::Unsupported("consola SOL en el arranque".into()))
             }
             Some(v) => Ok(v && target != BootTarget::Normal),
-            None => Ok(vm && caps.sol),
+            None => Ok((vm || target == BootTarget::Bios) && caps.sol),
         }
     }
 }
@@ -266,6 +266,8 @@ mod tests {
                 .unwrap()
         );
         assert!(!d.resolve_use_sol(BootTarget::Pxe, &sol).unwrap());
+        assert!(d.resolve_use_sol(BootTarget::Bios, &sol).unwrap());
+        assert!(!d.resolve_use_sol(BootTarget::Bios, &no_sol).unwrap());
         let on = BootOptions {
             use_sol: Some(true),
             ..d

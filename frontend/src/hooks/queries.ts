@@ -106,7 +106,8 @@ export async function powerAction(dev: Pick<Device, 'id' | 'name'> & Live, actio
   }
 }
 
-export async function bootAction(dev: Pick<Device, 'id' | 'name' | 'status'> & Live, target: BootTarget, useSol = false): Promise<boolean> {
+export async function bootAction(dev: Pick<Device, 'id' | 'name' | 'status'> & Live, target: BootTarget, useSol?: boolean): Promise<boolean> {
+  // useSol undefined = server default (SOL on for BIOS setup and virtual media when available).
   const on = dev.status.power_state === 'on'
   const ok = await confirmAction({
     title: t('Arrancar en {target}', { target: BOOT_LABEL[target] }),

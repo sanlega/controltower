@@ -100,7 +100,8 @@ export function BootMenu({ device, size }: { device: Device; size?: 'sm' | 'md' 
     optical: b?.optical ?? true,
   }
   const online = device.status.amt_state === 'online'
-  const [sol, setSol] = useState(false)
+  const [solPick, setSol] = useState<boolean | null>(null)
+  const sol = solPick ?? !!b?.sol
   return (
     <Menu label={t('Arranque')} icon={<Rocket className="h-3.5 w-3.5" />} size={size}>
       {(close) => (
