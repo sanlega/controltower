@@ -71,28 +71,32 @@ async fn run(cfg: Config) -> Result<(), String> {
     st.live.load(&pool).await;
     st.pxe.load(&pool).await;
     st.sessions.set_kvm_max(st.live.get().kvm_max_sessions);
-    auth::bootstrap_admin(&st).await?;
-    // Sessions and mounts never survive a restart: mark leftovers as closed.
-    sqlx::query("UPDATE remote_sessions SET status = 'closed', ended_at = ?, end_reason = 'reinicio del servidor' WHERE ended_at IS NULL")
-        .bind(db::now())
-        .execute(&pool)
-        .await
-        .map_err(|e| e.to_string())?;
-    sqlx::query("UPDATE media_mounts SET status = 'stopped', ended_at = ?, error = 'reinicio del servidor' WHERE ended_at IS NULL")
-        .bind(db::now())
-        .execute(&pool)
-        .await
-        .map_err(|e| e.to_string())?;
-    sqlx::query("DELETE FROM sessions WHERE expires_at < ? OR revoked = 1")
-        .bind(db::now())
-        .execute(&pool)
-        .await
-        .map_err(|e| e.to_string())?;
-    if let Err(e) = devices::import_env_device(&st).await {
-        tracing::warn!(error = %e, "no se pudo importar el dispositivo inicial");
+    // APP_MODE=pxe: a second process on the host network that only runs the PXE listeners
+    // (sharing the database); the web process keeps its own network and does everything else.
+    if !cfg.pxe_only {
+        auth::bootstrap_admin(&st).await?;
+        // Sessions and mounts never survive a restart: mark leftovers as closed.
+        sqlx::query("UPDATE remote_sessions SET status = 'closed', ended_at = ?, end_reason = 'reinicio del servidor' WHERE ended_at IS NULL")
+            .bind(db::now())
+            .execute(&pool)
+            .await
+            .map_err(|e| e.to_string())?;
+        sqlx::query("UPDATE media_mounts SET status = 'stopped', ended_at = ?, error = 'reinicio del servidor' WHERE ended_at IS NULL")
+            .bind(db::now())
+            .execute(&pool)
+            .await
+            .map_err(|e| e.to_string())?;
+        sqlx::query("DELETE FROM sessions WHERE expires_at < ? OR revoked = 1")
+            .bind(db::now())
+            .execute(&pool)
+            .await
+            .map_err(|e| e.to_string())?;
+        if let Err(e) = devices::import_env_device(&st).await {
+            tracing::warn!(error = %e, "no se pudo importar el dispositivo inicial");
+        }
+        monitoring::spawn(st.clone());
+        amt_control::scheduler::spawn(st.clone());
     }
-    monitoring::spawn(st.clone());
-    amt_control::scheduler::spawn(st.clone());
     amt_control::pxe::spawn(st.clone());
 
     let app = router(st).into_make_service_with_connect_info::<SocketAddr>();

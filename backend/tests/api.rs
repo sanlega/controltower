@@ -1232,7 +1232,8 @@ async fn pxe_assignment_serves_keyed_boot_script_once() {
         )
         .await;
     assert_eq!(st, StatusCode::OK, "{v}");
-    assert_eq!(v["http_url"], pxe);
+    assert_eq!(v["service"]["http_url"], pxe);
+    assert_eq!(v["running"], true);
     let (st, _) = c
         .send(
             M::PUT,

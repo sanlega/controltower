@@ -67,14 +67,13 @@ La página **Arranque en red** sirve por red las imágenes de *Medios virtuales*
 
 Distribuciones detectadas solas (igual que netboot.xyz): Arch/CachyOS/EndeavourOS/SystemRescue (archiso), Ubuntu y derivadas (casper, descarga el ISO entero a RAM: necesita RAM > tamaño del ISO + 2 GB), Debian/Kali live, Fedora live, instaladores RHEL/Rocky/Alma/Fedora, openSUSE, Alpine y Windows PE (wimboot). El resto arranca con `sanboot` del ISO completo (funciona sobre todo en BIOS). En cada imagen puedes fijar kernel, initrd y parámetros a mano.
 
-Despliegue (necesita la red del host para ver los broadcasts DHCP):
+Despliegue: el PXE necesita la red del host para ver los broadcasts DHCP, pero la web debe seguir en la red de Docker (Traefik/Dokploy la enruta por nombre). Por eso `docker-compose.yml` levanta dos servicios con la misma imagen:
 
-```sh
-docker compose -f docker-compose.yml -f docker-compose.pxe.yml up -d --build
-```
+- `amt-control`: la web, como siempre (`PXE_LISTEN=false`).
+- `amt-pxe`: `APP_MODE=pxe`, `network_mode: host`; solo escucha UDP 67, 4011, 69 y TCP 8081 (`PXE_HTTP_PORT`) y comparte la base de datos. Lee los ajustes que guardas en la web cada 5 s y publica su estado, que la página *Arranque en red* muestra.
 
-- La web pasa a escuchar en `127.0.0.1:${HOST_PORT:-8080}` del host (Tailscale/Cloudflare deben apuntar ahí, no al nombre del contenedor).
-- En Dokploy: añade `docker-compose.pxe.yml` como segundo fichero de compose o copia sus claves al compose de la app.
+En Dokploy basta con redesplegar: el dominio sigue configurado en el servicio `amt-control`. Si el firewall del host filtra, abre UDP 67, 69, 4011 y TCP 8081 hacia la LAN.
+
 - El servidor HTTP de PXE **no pide sesión** (los equipos que arrancan no pueden iniciarla): solo responde con PXE activado, solo a IPs de `AMT_ALLOWED_CIDRS`, solo GET, y cada imagen va bajo una clave aleatoria en la URL. No lo publiques fuera de la LAN.
 - Si la IP detectada no es la de la LAN, fíjala en *Arranque en red → IP del servidor en la LAN*.
 - Secure Boot debe estar desactivado (iPXE no está firmado).

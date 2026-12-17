@@ -18,9 +18,8 @@ interface Settings {
 }
 interface PxeState {
   settings: Settings
-  server_ip: string | null
-  http_url: string | null
-  listeners: Record<string, string>
+  running: boolean
+  service: { listeners: Record<string, string>; lan_ip: string | null; server_ip: string | null; http_url: string | null; at: string } | null
   ipxe_files: { name: string; present: boolean }[]
   ipxe_dir: string
 }
@@ -100,7 +99,7 @@ function SettingsCard({ s }: { s: PxeState }) {
       />
       <div className="space-y-3 p-4 text-sm">
         <div className="grid gap-1 text-xs sm:grid-cols-2">
-          {Object.entries(s.listeners).map(([k, v]) => (
+          {Object.entries(s.service?.listeners ?? {}).map(([k, v]) => (
             <div key={k} className="flex items-center gap-2">
               <Badge tone={v.startsWith('ok') ? 'ok' : 'bad'}>{k}</Badge>
               <span className="truncate text-muted" title={v}>
@@ -109,12 +108,19 @@ function SettingsCard({ s }: { s: PxeState }) {
             </div>
           ))}
           <div className="text-muted">
-            {t('IP del servidor')}: <span className="text-fg">{s.server_ip ?? t('desconocida')}</span>
+            {t('IP del servidor')}: <span className="text-fg">{s.service?.server_ip ?? t('desconocida')}</span>
           </div>
           <div className="text-muted">
-            HTTP: <span className="text-fg">{s.http_url ?? t('desactivado')}</span>
+            HTTP: <span className="text-fg">{s.service?.http_url ?? t('desactivado')}</span>
           </div>
         </div>
+        {!s.running ? (
+          <p className="text-xs text-red-300">{t('El servicio PXE (amt-pxe) no está en marcha: redespliega con el docker-compose.yml actual.')}</p>
+        ) : (
+          !s.service?.lan_ip && (
+            <p className="text-xs text-red-300">{t('El servicio PXE no está en la red de la LAN (necesita network_mode: host): los equipos no lo verán.')}</p>
+          )
+        )}
         {missing.length > 0 && (
           <p className="text-xs text-amber-300">{t('Faltan binarios de iPXE en {dir}: {files}', { dir: s.ipxe_dir, files: missing.join(', ') })}</p>
         )}
@@ -131,7 +137,7 @@ function SettingsCard({ s }: { s: PxeState }) {
           <Field label={t('IP del servidor en la LAN')} hint={t('Vacío = detectarla automáticamente')}>
             <Input
               value={f.server_ip ?? ''}
-              placeholder={s.server_ip ?? '192.168.1.10'}
+              placeholder={s.service?.server_ip ?? '192.168.1.10'}
               onChange={(e) => setF({ ...f, server_ip: e.target.value.trim() || null })}
             />
           </Field>

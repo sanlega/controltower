@@ -714,4 +714,8 @@ export const en: Record<string, string> = {
     "Nobody has booted from the network yet.",
   "Sirve las imágenes por PXE a los equipos de la LAN":
     "Serves the images over PXE to machines on the LAN",
+  "El servicio PXE (amt-pxe) no está en marcha: redespliega con el docker-compose.yml actual.":
+    "The PXE service (amt-pxe) is not running: redeploy with the current docker-compose.yml.",
+  "El servicio PXE no está en la red de la LAN (necesita network_mode: host): los equipos no lo verán.":
+    "The PXE service is not on the LAN (it needs network_mode: host): machines will not see it.",
 };

@@ -30,7 +30,7 @@ RUN mkdir /ipxe && cd /ipxe \
 FROM debian:bookworm-slim
 COPY --from=api /src/target/release/amt-control /usr/local/bin/amt-control
 # setcap lets the non-root user bind the PXE ports (67/69) when the container runs
-# with docker-compose.pxe.yml; it has no effect otherwise.
+# as the amt-pxe service (docker-compose.yml); it has no effect otherwise.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates tzdata libcap2-bin \
     && setcap cap_net_bind_service=+ep /usr/local/bin/amt-control \

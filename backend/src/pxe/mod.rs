@@ -27,6 +27,7 @@ use crate::error::{ApiError, ApiResult};
 
 const KEY: &str = "pxe";
 const SECRET_KEY: &str = "pxe_secret";
+const STATUS_KEY: &str = "pxe_status";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
@@ -85,18 +86,14 @@ impl Pxe {
         {
             *self.settings.write().unwrap() = s;
         }
-        let secret = match get(SECRET_KEY).await {
-            Ok(Some(s)) => s,
-            _ => {
-                let s = crate::security::random_token();
-                let _ =
-                    sqlx::query("INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, ?)")
-                        .bind(SECRET_KEY)
-                        .bind(&s)
-                        .execute(db)
-                        .await;
-                s
-            }
+        // Both processes may start at once: insert-if-missing, then read the winner back.
+        let _ = sqlx::query("INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, ?)")
+            .bind(SECRET_KEY)
+            .bind(crate::security::random_token())
+            .execute(db)
+            .await;
+        let Ok(Some(secret)) = get(SECRET_KEY).await else {
+            return;
         };
         *self.secret.write().unwrap() = secret;
     }
@@ -105,9 +102,12 @@ impl Pxe {
 /// The server's LAN address: the setting, else the local address that routes to the first
 /// allowed IPv4 network (works under `network_mode: host`).
 pub fn server_ip(st: &AppState) -> Option<Ipv4Addr> {
-    if let Some(ip) = st.pxe.settings().server_ip {
-        return Some(ip);
-    }
+    st.pxe.settings().server_ip.or_else(|| lan_ip(st))
+}
+
+/// Local address that routes to the first allowed network: None when this process is not
+/// on the LAN (e.g. a Docker bridge network), where PXE clients can't reach it.
+fn lan_ip(st: &AppState) -> Option<Ipv4Addr> {
     st.cfg.policy.cidrs.iter().find_map(|n| {
         let ipnet::IpNet::V4(n) = n else { return None };
         let probe = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
@@ -162,14 +162,25 @@ pub async fn assignment_for(st: &AppState, mac: &str) -> Option<(String, String,
 /// Bind the PXE listeners. Failures are recorded in the status (shown in the UI), not fatal.
 pub fn spawn(st: AppState) {
     if !st.cfg.pxe_listen {
-        st.pxe
-            .set_status("dhcp", "desactivado (PXE_LISTEN=false)".into());
         return;
     }
     for port in [67u16, 4011] {
         let st = st.clone();
         tokio::spawn(async move { dhcp_loop(st, port).await });
     }
+    // Pick up settings saved by the web process and publish our status for its UI.
+    let s1 = st.clone();
+    tokio::spawn(async move {
+        loop {
+            s1.pxe.load(&s1.db).await;
+            let _ = sqlx::query("INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+                .bind(STATUS_KEY)
+                .bind(service_status(&s1).to_string())
+                .execute(&s1.db)
+                .await;
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        }
+    });
     let s2 = st.clone();
     tokio::spawn(async move { tftp_loop(s2).await });
     if let Some(bind) = st.cfg.pxe_http_bind {
@@ -319,7 +330,38 @@ async fn tftp_loop(st: AppState) {
 
 // ---------- API (under /api/v1/pxe, session required) ----------
 
-fn view(st: &AppState) -> Value {
+/// Status of the listening process (this one, or the APP_MODE=pxe one).
+fn service_status(st: &AppState) -> Value {
+    json!({
+        "listeners": st.pxe.status.lock().unwrap().clone(),
+        "lan_ip": lan_ip(st),
+        "server_ip": server_ip(st),
+        "http_url": http_url(st),
+        "at": now(),
+    })
+}
+
+async fn view(st: &AppState) -> Value {
+    let service = if st.cfg.pxe_listen {
+        Some(service_status(st))
+    } else {
+        sqlx::query_scalar::<_, String>("SELECT value FROM app_settings WHERE key = ?")
+            .bind(STATUS_KEY)
+            .fetch_optional(&st.db)
+            .await
+            .ok()
+            .flatten()
+            .and_then(|v| serde_json::from_str::<Value>(&v).ok())
+    };
+    // The PXE process rewrites its status every 5 s: older means it is not running.
+    let running = service.as_ref().is_some_and(|s| {
+        s["at"]
+            .as_str()
+            .and_then(|t| {
+                time::OffsetDateTime::parse(t, &time::format_description::well_known::Rfc3339).ok()
+            })
+            .is_some_and(|t| time::OffsetDateTime::now_utc() - t < time::Duration::seconds(30))
+    });
     let files: Vec<Value> = tftp::FILES
         .iter()
         .chain(std::iter::once(&"wimboot"))
@@ -327,9 +369,8 @@ fn view(st: &AppState) -> Value {
         .collect();
     json!({
         "settings": st.pxe.settings(),
-        "server_ip": server_ip(st),
-        "http_url": http_url(st),
-        "listeners": st.pxe.status.lock().unwrap().clone(),
+        "running": running,
+        "service": service,
         "ipxe_files": files,
         "ipxe_dir": st.cfg.pxe_ipxe_dir,
     })
@@ -337,7 +378,7 @@ fn view(st: &AppState) -> Value {
 
 /// GET /pxe
 pub async fn get(State(st): State<AppState>, _u: AuthUser) -> Json<Value> {
-    Json(view(&st))
+    Json(view(&st).await)
 }
 
 /// PUT /pxe/settings (admin)
@@ -376,7 +417,7 @@ pub async fn put_settings(
         Some(json!(s)),
     )
     .await;
-    Ok(Json(view(&st)))
+    Ok(Json(view(&st).await))
 }
 
 /// Saved per-image override, if any: (mode, kernel, initrds, cmdline).

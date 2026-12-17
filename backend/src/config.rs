@@ -32,6 +32,8 @@ pub struct Config {
     pub secure_cookies: bool,
     /// tailscaled LocalAPI socket (Unix socket or Windows named pipe); enables Tailscale login.
     pub tailscale_socket: Option<String>,
+    /// APP_MODE=pxe: run only the PXE listeners (second container on the host network).
+    pub pxe_only: bool,
     /// Bind PXE listeners (UDP 67/4011/69 + HTTP). PXE_LISTEN=false turns them off.
     pub pxe_listen: bool,
     /// PXE HTTP listener (iPXE scripts and ISO contents); PXE_HTTP_BIND=off disables it.
@@ -205,6 +207,7 @@ impl Config {
             media_max_bytes: media_gb * 1024 * 1024 * 1024,
             session_ttl: Duration::from_secs(num("SESSION_TTL_HOURS", 12u64, &mut errors) * 3600),
             tailscale_socket: var("TAILSCALE_SOCKET"),
+            pxe_only: var("APP_MODE").is_some_and(|v| v == "pxe"),
             pxe_listen: var("PXE_LISTEN").is_none_or(|v| v != "false" && v != "0"),
             pxe_http_bind: match var("PXE_HTTP_BIND").as_deref() {
                 Some("off") => None,
