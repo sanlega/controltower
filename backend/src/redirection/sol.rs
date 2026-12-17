@@ -57,6 +57,7 @@ pub async fn run_bridge(
     let mut rbuf = vec![0u8; 16 * 1024];
     let mut tick = tokio::time::interval(Duration::from_secs(2));
     let mut last_input = Instant::now();
+    let mut last_ping = Instant::now();
     session.set_status("active");
 
     let r = async {
@@ -71,6 +72,12 @@ pub async fn run_bridge(
                     ka.extend_from_slice(&seq.to_le_bytes());
                     seq = seq.wrapping_add(1);
                     wr.write_all(&ka).await.map_err(|_| "conexión SOL cerrada".to_string())?;
+                    // A quiet console (BIOS menu) sends nothing to the browser; proxies such as
+                    // Cloudflare drop websockets after 100 s without traffic.
+                    if last_ping.elapsed() >= Duration::from_secs(30) {
+                        last_ping = Instant::now();
+                        ws.send(Message::Ping(Vec::new().into())).await.map_err(|_| "navegador desconectado".to_string())?;
+                    }
                 }
                 msg = ws.recv() => {
                     let data: Vec<u8> = match msg {

@@ -5,7 +5,7 @@ import { ArrowLeft, RotateCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Badge, Button } from '@/components/ui'
-import { BIOS_FKEYS, createCoalescer, createSolDecoder } from '@/features/sol/decode'
+import { BIOS_FKEYS, createSolDecoder } from '@/features/sol/decode'
 import { useDevice } from '@/hooks/queries'
 import { api, ApiError, errorMessage, wsUrl } from '@/lib/api'
 import { t } from '@/lib/i18n'
@@ -53,7 +53,6 @@ export function SolPage() {
         ws.binaryType = 'arraybuffer'
         const enc = new TextEncoder()
         const dec = createSolDecoder()
-        const bios = createCoalescer((s) => term.write(s))
         const send = (s: string) => ws?.readyState === WebSocket.OPEN && ws.send(enc.encode(s))
         term.attachCustomKeyEventHandler((e) => {
           const seq = dec.isBios() && e.type === 'keydown' ? BIOS_FKEYS[e.key] : undefined
@@ -70,14 +69,15 @@ export function SolPage() {
         }
         ws.onmessage = (m) => {
           const s = typeof m.data === 'string' ? m.data : dec.decode(new Uint8Array(m.data))
-          if (!dec.isBios()) return term.write(s)
-          if (!biosMode) {
+          if (dec.isBios() && !biosMode) {
             biosMode = true
             term.reset() // drop our banner lines so the BIOS gets a clean 80x25 screen
             fitBios()
-            term.write('\x1b[?25l') // BIOS menus have no text cursor; ours would sweep across every repaint
+            // BIOS menus have no text cursor; ours would sweep across every ~750 ms repaint. The BIOS repaints
+            // in place (no clear), so painting as bytes arrive shows the change soonest without flicker.
+            term.write('\x1b[?25l')
           }
-          bios.push(s)
+          term.write(s)
         }
         ws.onclose = (e) => {
           if (cancelled) return

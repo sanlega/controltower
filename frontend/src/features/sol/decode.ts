@@ -38,31 +38,3 @@ export const BIOS_FKEYS: Record<string, string> = Object.fromEntries(
   Array.from({ length: 12 }, (_, i) => [`F${i + 1}`, `\x1b[${'MNOPQRSTUVWX'[i]}`]),
 )
 
-/**
- * Buffers output and writes it once the stream goes quiet. A BIOS repaints the whole screen per
- * key and AMT delivers it in ~100 ms frames, so painting frame by frame shows a sweeping cursor.
- */
-export function createCoalescer(write: (s: string) => void, quietMs = 180, maxMs = 1500) {
-  let buf = ''
-  let first = 0
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const flush = () => {
-    clearTimeout(timer)
-    timer = undefined
-    if (buf) {
-      const s = buf
-      buf = ''
-      write(s)
-    }
-  }
-  return {
-    push(s: string) {
-      if (!buf) first = Date.now()
-      buf += s
-      clearTimeout(timer)
-      if (Date.now() - first >= maxMs) flush()
-      else timer = setTimeout(flush, quietMs)
-    },
-    flush,
-  }
-}

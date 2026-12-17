@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
-import { BIOS_FKEYS, createCoalescer, createSolDecoder, decodeCp437 } from './decode'
+import { describe, expect, it } from 'vitest'
+import { BIOS_FKEYS, createSolDecoder, decodeCp437 } from './decode'
 
 describe('SOL decoding', () => {
   it('maps CP437 box drawing used by BIOS menus', () => {
@@ -22,25 +22,5 @@ describe('BIOS console helpers', () => {
     expect(BIOS_FKEYS.F10).toBe('\x1b[V')
     expect(BIOS_FKEYS.F12).toBe('\x1b[X')
     expect(Object.keys(BIOS_FKEYS)).toHaveLength(12)
-  })
-  it('paints a redraw once it goes quiet, not frame by frame', () => {
-    vi.useFakeTimers()
-    const out: string[] = []
-    const c = createCoalescer((s) => out.push(s), 180, 1500)
-    // HP redraw: ~7 frames ~100 ms apart.
-    for (let i = 0; i < 7; i++) {
-      c.push(`f${i}`)
-      vi.advanceTimersByTime(100)
-    }
-    expect(out).toEqual([])
-    vi.advanceTimersByTime(200)
-    expect(out).toEqual(['f0f1f2f3f4f5f6'])
-    // A stream that never goes quiet still paints every maxMs.
-    for (let i = 0; i < 20; i++) {
-      c.push('x')
-      vi.advanceTimersByTime(100)
-    }
-    expect(out.length).toBeGreaterThan(1)
-    vi.useRealTimers()
   })
 })
