@@ -120,6 +120,10 @@ sensor:
 
 `graceful_off` pide al sistema operativo que se apague; usa `off` para un corte inmediato.
 
+## Instalar como app (PWA)
+
+Servida por HTTPS (o en `localhost`), el navegador ofrece instalarla: Chrome/Edge con el icono de instalar en la barra de direcciones, Android con «Añadir a pantalla de inicio», iPhone desde Safari → Compartir → «Añadir a pantalla de inicio». Se abre en su propia ventana. El service worker guarda solo la interfaz (HTML, JS, CSS e iconos); la API, KVM y SOL van siempre a la red, así que sin conexión verás la pantalla de inicio de sesión o un error, nunca datos viejos.
+
 ## Buscar equipos en la red
 
 **Panel → Buscar en la red** escanea `AMT_ALLOWED_CIDRS` (o una subred dentro de ellas, como máximo 4096 direcciones) buscando los puertos 16992/16993 permitidos. De cada puerto abierto lee solo la cabecera `Server` de `GET /`, que trae la versión de AMT; no envía credenciales. Los equipos ya registrados salen enlazados; el resto se añade con un clic (el formulario llega con la IP rellena y falta la contraseña). Cada escaneo queda en la auditoría (`discovery.scan`).
