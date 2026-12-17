@@ -5,6 +5,7 @@
 pub mod dhcp;
 pub mod http;
 pub mod iso;
+pub mod nbd;
 pub mod profiles;
 pub mod tftp;
 
@@ -183,6 +184,19 @@ pub fn spawn(st: AppState) {
     });
     let s2 = st.clone();
     tokio::spawn(async move { tftp_loop(s2).await });
+    let s3 = st.clone();
+    tokio::spawn(async move {
+        match tokio::net::TcpListener::bind(("0.0.0.0", nbd::PORT)).await {
+            Ok(l) => {
+                s3.pxe
+                    .set_status("nbd", format!("ok 0.0.0.0:{}", nbd::PORT));
+                nbd::listen(s3, l).await;
+            }
+            Err(e) => s3
+                .pxe
+                .set_status("nbd", format!("error al escuchar en {}: {e}", nbd::PORT)),
+        }
+    });
     if let Some(bind) = st.cfg.pxe_http_bind {
         tokio::spawn(async move {
             match tokio::net::TcpListener::bind(bind).await {

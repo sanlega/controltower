@@ -178,6 +178,12 @@ async fn image_script(
         &format!("{base}/iso"),
         &format!("{base}/image.iso"),
         &format!("{}/pxe/wimboot", http_url(&st).unwrap_or_default()),
+        (
+            &super::server_ip(&st)
+                .map(|i| i.to_string())
+                .unwrap_or_default(),
+            &format!("{img}/{}", st.pxe.key(&img)),
+        ),
     ))
 }
 

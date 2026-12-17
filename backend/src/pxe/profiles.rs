@@ -13,7 +13,8 @@ pub struct Boot {
     /// Paths inside the ISO (no leading slash).
     pub kernel: String,
     pub initrds: Vec<String>,
-    /// `{base}` = URL of the ISO's root folder, `{iso}` = URL of the whole ISO.
+    /// `{base}` = URL of the ISO's root folder, `{iso}` = URL of the whole ISO,
+    /// `{nbd_srv}` / `{nbd_name}` = NBD server and export of the whole ISO.
     pub cmdline: String,
 }
 
@@ -102,6 +103,17 @@ fn archiso(iso: &Iso) -> Option<Boot> {
                 initrds.insert(0, p);
             }
         }
+        // HTTP boot copies airootfs to RAM and unmounts the medium; ISOs with more root images next to it
+        // (Omarchy's omarchy-root.sfs) read them from the medium later, so they get it over NBD instead.
+        let extra = ls(iso, &format!("/{dir}/x86_64")).into_iter().any(|e| {
+            let n = e.name.to_lowercase();
+            !e.dir && (n.ends_with(".sfs") || n.ends_with(".erofs")) && !n.starts_with("airootfs.")
+        });
+        let src = if extra {
+            "archiso_nbd_srv={nbd_srv} archiso_nbd_name={nbd_name} copytoram=n"
+        } else {
+            "archiso_http_srv={base}/"
+        };
         return Some(linux(
             "arch",
             kernel,
@@ -109,7 +121,7 @@ fn archiso(iso: &Iso) -> Option<Boot> {
             // net.ifnames=0 + BOOTIF (as Arch's own netboot does): otherwise udev renames eth0 while ipconfig
             // is configuring it and the initramfs loops on "SIOCGIFFLAGS: No such device".
             &format!(
-                "archisobasedir={dir} archiso_http_srv={{base}}/ ip=dhcp net.ifnames=0 BOOTIF=01-${{netX/mac:hexhyp}}"
+                "archisobasedir={dir} {src} ip=dhcp net.ifnames=0 BOOTIF=01-${{netX/mac:hexhyp}}"
             ),
         ));
     }
@@ -228,11 +240,24 @@ fn basename(p: &str) -> &str {
     p.rsplit('/').next().unwrap_or(p)
 }
 
-/// iPXE script for one image. `base` = URL of the ISO root, `iso_url` = whole ISO.
-pub fn script(b: &Boot, name: &str, base: &str, iso_url: &str, wimboot: &str) -> String {
+/// iPXE script for one image. `base` = URL of the ISO root, `iso_url` = whole ISO,
+/// `nbd` = (server, export name) of the whole ISO.
+pub fn script(
+    b: &Boot,
+    name: &str,
+    base: &str,
+    iso_url: &str,
+    wimboot: &str,
+    nbd: (&str, &str),
+) -> String {
     let name = name.replace(['\r', '\n'], " ");
     let mut s = format!("#!ipxe\necho AMT Control: arrancando {name} ({})\n", b.kind);
-    let fill = |c: &str| c.replace("{base}", base).replace("{iso}", iso_url);
+    let fill = |c: &str| {
+        c.replace("{base}", base)
+            .replace("{iso}", iso_url)
+            .replace("{nbd_srv}", nbd.0)
+            .replace("{nbd_name}", nbd.1)
+    };
     match b.kind.as_str() {
         "sanboot" => s += &format!("sanboot --no-describe {iso_url} || goto fail\n"),
         "windows" => {
@@ -292,10 +317,32 @@ mod tests {
             ],
             "archisobasedir=arch archiso_http_srv={base}/ ip=dhcp",
         );
-        let s = script(&b, "Cachy", "http://s/i", "http://s/i.iso", "http://s/w");
+        let s = script(
+            &b,
+            "Cachy",
+            "http://s/i",
+            "http://s/i.iso",
+            "http://s/w",
+            ("s", "i/k"),
+        );
         assert!(s.starts_with("#!ipxe\n"));
         assert!(s.contains("kernel http://s/i/arch/boot/x86_64/vmlinuz initrd=intel-ucode.img initrd=initramfs.img archisobasedir=arch archiso_http_srv=http://s/i/ ip=dhcp"));
         assert!(s.contains("initrd -n initramfs.img http://s/i/arch/boot/x86_64/initramfs.img"));
+        let nbd = linux(
+            "arch",
+            "k".into(),
+            vec![],
+            "archiso_nbd_srv={nbd_srv} archiso_nbd_name={nbd_name}",
+        );
+        let s = script(
+            &nbd,
+            "Omarchy",
+            "http://s/i",
+            "http://s/i.iso",
+            "http://s/w",
+            ("10.0.0.1", "img/key"),
+        );
+        assert!(s.contains("archiso_nbd_srv=10.0.0.1 archiso_nbd_name=img/key"));
     }
 
     #[test]
@@ -320,7 +367,8 @@ mod tests {
                 "test",
                 "http://srv/iso",
                 "http://srv/image.iso",
-                "http://srv/wimboot"
+                "http://srv/wimboot",
+                ("srv", "img/key")
             )
         );
     }
