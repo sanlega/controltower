@@ -1,4 +1,4 @@
-//! Intel AMT Redirection protocol handshake (TCP 16994).
+//! Intel AMT Redirection protocol handshake (TCP 16994, or TLS on 16995).
 //!
 //! StartRedirectionSession(0x10) -> Reply(0x11) -> AuthenticateSession query(0x13/type 0)
 //! -> Digest challenge(0x14/type 4) -> Digest response(0x13/type 4) -> success(0x14/status 0)
@@ -8,7 +8,9 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use std::sync::Arc;
+
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
 
@@ -65,9 +67,70 @@ impl RedirError {
     }
 }
 
-/// A TCP stream with a read-ahead buffer.
+/// Plain TCP or TLS: the redirection protocol is the same on both.
+pub trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
+impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}
+pub type Stream = Box<dyn Io>;
+pub type ReadHalf = tokio::io::ReadHalf<Stream>;
+pub type WriteHalf = tokio::io::WriteHalf<Stream>;
+
+/// AMT ships self-signed certificates and has no hostname to check against an IP, so the
+/// certificate is not validated (same as WS-Man over TLS); the handshake signature still is.
+/// shortcut: no certificate pinning; pin the AMT certificate fingerprint per device when needed.
+#[derive(Debug)]
+struct AnyCert(Arc<rustls::crypto::CryptoProvider>);
+
+impl rustls::client::danger::ServerCertVerifier for AnyCert {
+    fn verify_server_cert(
+        &self,
+        _: &rustls::pki_types::CertificateDer<'_>,
+        _: &[rustls::pki_types::CertificateDer<'_>],
+        _: &rustls::pki_types::ServerName<'_>,
+        _: &[u8],
+        _: rustls::pki_types::UnixTime,
+    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        Ok(rustls::client::danger::ServerCertVerified::assertion())
+    }
+    fn verify_tls12_signature(
+        &self,
+        m: &[u8],
+        c: &rustls::pki_types::CertificateDer<'_>,
+        d: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls12_signature(m, c, d, &self.0.signature_verification_algorithms)
+    }
+    fn verify_tls13_signature(
+        &self,
+        m: &[u8],
+        c: &rustls::pki_types::CertificateDer<'_>,
+        d: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls13_signature(m, c, d, &self.0.signature_verification_algorithms)
+    }
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        self.0.signature_verification_algorithms.supported_schemes()
+    }
+}
+
+async fn tls_wrap(tcp: TcpStream, addr: SocketAddr) -> Result<Stream, RedirError> {
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let cfg = rustls::ClientConfig::builder_with_provider(provider.clone())
+        .with_safe_default_protocol_versions()
+        .map_err(|e| RedirError::Protocol(format!("TLS: {e}")))?
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(AnyCert(provider)))
+        .with_no_client_auth();
+    let name = rustls::pki_types::ServerName::IpAddress(addr.ip().into());
+    let s = tokio_rustls::TlsConnector::from(Arc::new(cfg))
+        .connect(name, tcp)
+        .await
+        .map_err(|e| RedirError::Protocol(format!("TLS con AMT falló: {e}")))?;
+    Ok(Box::new(s))
+}
+
+/// A redirection stream with a read-ahead buffer.
 pub struct Conn {
-    pub stream: TcpStream,
+    pub stream: Stream,
     pub buf: Vec<u8>,
     pub io_timeout: Duration,
 }
@@ -111,6 +174,7 @@ fn push_str8(out: &mut Vec<u8>, s: &str) {
 /// Connect and authenticate. On return the connection is ready for protocol-specific setup.
 pub async fn connect(
     addr: SocketAddr,
+    tls: bool,
     user: &str,
     pass: &str,
     proto: RedirProtocol,
@@ -126,6 +190,13 @@ pub async fn connect(
         .map_err(|_| RedirError::Timeout)?
         .map_err(|_| RedirError::Connect)?;
     stream.set_nodelay(true).ok();
+    let stream: Stream = if tls {
+        timeout(connect_timeout, tls_wrap(stream, addr))
+            .await
+            .map_err(|_| RedirError::Timeout)??
+    } else {
+        Box::new(stream)
+    };
     let mut c = Conn {
         stream,
         buf: Vec::new(),
@@ -256,4 +327,48 @@ pub async fn open_kvm(c: &mut Conn) -> Result<(), RedirError> {
     }
     c.consume(8);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The redirection handshake runs over TLS against a self-signed certificate (as AMT's).
+    #[tokio::test]
+    async fn handshake_over_tls_with_self_signed_cert() {
+        let cert = rcgen::generate_simple_self_signed(vec!["amt.local".into()]).unwrap();
+        let key =
+            rustls::pki_types::PrivateKeyDer::try_from(cert.signing_key.serialize_der()).unwrap();
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        let srv = rustls::ServerConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![cert.cert.der().clone()], key)
+            .unwrap();
+        let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(srv));
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (tcp, _) = l.accept().await.unwrap();
+            let mut s = acceptor.accept(tcp).await.unwrap();
+            let mut start = [0u8; 8];
+            s.read_exact(&mut start).await.unwrap();
+            // Reply "rejected, status 2" to end the handshake right after the first message.
+            s.write_all(&[0x11, 0x02, 0, 0]).await.unwrap();
+            s.flush().await.unwrap();
+            start
+        });
+        let r = connect(
+            addr,
+            true,
+            "admin",
+            "x",
+            RedirProtocol::Sol,
+            Duration::from_secs(5),
+        )
+        .await;
+        assert!(matches!(r, Err(RedirError::Rejected(2))), "{:?}", r.err());
+        assert_eq!(&server.await.unwrap()[4..], b"SOL ");
+    }
 }

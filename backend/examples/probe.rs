@@ -33,6 +33,7 @@ async fn main() {
     if args.iter().any(|a| a == "kvm") {
         let mut conn = protocol::connect(
             (ip, 16994).into(),
+            false,
             "admin",
             &pass,
             RedirProtocol::Kvm,

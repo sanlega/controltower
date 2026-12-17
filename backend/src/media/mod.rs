@@ -606,6 +606,7 @@ pub async fn mount(
         size: size as u64,
         cdrom,
     };
+    let tls = c.row.tls;
     let (st2, dev_id, user, pass, start) = (
         st.clone(),
         id.clone(),
@@ -618,6 +619,7 @@ pub async fn mount(
         let result = loop {
             let r = ider::run(
                 redir_addr,
+                tls,
                 &user,
                 &pass,
                 MediaSpec {

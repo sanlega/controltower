@@ -11,7 +11,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
-use tokio::net::tcp::OwnedWriteHalf;
 use tokio_util::sync::CancellationToken;
 
 use super::protocol::{self, RedirError, RedirProtocol};
@@ -85,7 +84,7 @@ impl State {
 }
 
 async fn send(
-    w: &mut OwnedWriteHalf,
+    w: &mut protocol::WriteHalf,
     st: &mut State,
     cmd: u8,
     data: &[u8],
@@ -108,7 +107,7 @@ async fn send(
 }
 
 async fn end_response(
-    w: &mut OwnedWriteHalf,
+    w: &mut protocol::WriteHalf,
     st: &mut State,
     error: bool,
     sense: u8,
@@ -151,7 +150,7 @@ async fn end_response(
 }
 
 async fn data_to_host(
-    w: &mut OwnedWriteHalf,
+    w: &mut protocol::WriteHalf,
     st: &mut State,
     dev: u8,
     completed: bool,
@@ -271,7 +270,7 @@ fn get_configuration(sendall: bool, first: u16, buflen: usize) -> Vec<u8> {
 }
 
 async fn read_media(
-    w: &mut OwnedWriteHalf,
+    w: &mut protocol::WriteHalf,
     st: &mut State,
     stats: &IderStats,
     dev: u8,
@@ -310,7 +309,7 @@ async fn read_media(
 }
 
 async fn handle_scsi(
-    w: &mut OwnedWriteHalf,
+    w: &mut protocol::WriteHalf,
     st: &mut State,
     stats: &IderStats,
     dev: u8,
@@ -467,6 +466,7 @@ async fn handle_scsi(
 /// Run a storage redirection session until cancelled or the firmware closes it.
 pub async fn run(
     addr: SocketAddr,
+    tls: bool,
     user: &str,
     pass: &str,
     media: MediaSpec,
@@ -478,8 +478,9 @@ pub async fn run(
     let file = tokio::fs::File::open(&media.path)
         .await
         .map_err(|e| RedirError::Protocol(format!("no se pudo abrir la imagen: {e}")))?;
-    let conn = protocol::connect(addr, user, pass, RedirProtocol::Ider, connect_timeout).await?;
-    let (mut rd, mut w) = conn.stream.into_split();
+    let conn =
+        protocol::connect(addr, tls, user, pass, RedirProtocol::Ider, connect_timeout).await?;
+    let (mut rd, mut w) = tokio::io::split(conn.stream);
     let mut buf = conn.buf;
     let mut st = State {
         file,

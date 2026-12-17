@@ -414,7 +414,7 @@ pub async fn insert_device(st: &AppState, i: &DeviceInput, source: &str) -> ApiR
     .bind(i.host.as_deref().unwrap().trim())
     .bind(i.username.as_deref().unwrap().trim())
     .bind(i.wsman_port.unwrap_or(if i.tls == Some(true) { 16993 } else { 16992 }) as i64)
-    .bind(i.redirection_port.unwrap_or(16994) as i64)
+    .bind(i.redirection_port.unwrap_or(if i.tls == Some(true) { 16995 } else { 16994 }) as i64)
     .bind(i.tls.unwrap_or(false))
     .bind(i.kvm_transport.as_deref().unwrap_or("intel"))
     .bind(i.keyboard_layout.as_deref().unwrap_or("physical"))

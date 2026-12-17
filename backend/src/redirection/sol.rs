@@ -16,11 +16,12 @@ use crate::sessions::RemoteSession;
 
 pub async fn open(
     addr: SocketAddr,
+    tls: bool,
     user: &str,
     pass: &str,
     t: Duration,
 ) -> Result<protocol::Conn, RedirError> {
-    let mut c = protocol::connect(addr, user, pass, RedirProtocol::Sol, t).await?;
+    let mut c = protocol::connect(addr, tls, user, pass, RedirProtocol::Sol, t).await?;
     let mut m = vec![0x20, 0, 0, 0];
     m.extend_from_slice(&1u32.to_le_bytes()); // sequence
     for v in [10000u16, 100, 0, 10000, 100, 0] {
@@ -51,7 +52,7 @@ pub async fn run_bridge(
     session: Arc<RemoteSession>,
     idle: Duration,
 ) -> Result<String, String> {
-    let (mut rd, mut wr) = conn.stream.into_split();
+    let (mut rd, mut wr) = tokio::io::split(conn.stream);
     let mut buf = conn.buf;
     let mut seq: u32 = 3;
     let mut rbuf = vec![0u8; 16 * 1024];

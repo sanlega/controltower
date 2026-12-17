@@ -24,6 +24,7 @@ async fn main() {
 
     let mut conn = protocol::connect(
         (ip, 16994).into(),
+        false,
         "admin",
         &pass,
         RedirProtocol::Kvm,
@@ -47,7 +48,7 @@ async fn main() {
         r
     };
     m.extend_from_slice(&fbur(0));
-    let (mut rd, mut wr) = conn.stream.into_split();
+    let (mut rd, mut wr) = tokio::io::split(conn.stream);
     wr.write_all(&m).await.unwrap();
     let mut buf = conn.buf;
     let t0 = Instant::now();

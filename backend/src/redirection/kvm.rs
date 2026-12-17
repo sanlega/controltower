@@ -39,6 +39,7 @@ pub struct Upstream {
 /// Intel AMT Redirection (TCP 16994): KVMR session + Digest auth, then RFB 4.0.
 pub struct IntelRedirectionKvmTransport {
     pub addr: SocketAddr,
+    pub tls: bool,
     pub user: String,
     pub pass: String,
     pub timeout: Duration,
@@ -52,6 +53,7 @@ impl KvmTransport for IntelRedirectionKvmTransport {
         Box::pin(async move {
             let mut conn = protocol::connect(
                 self.addr,
+                self.tls,
                 &self.user,
                 &self.pass,
                 RedirProtocol::Kvm,
@@ -88,7 +90,7 @@ impl KvmTransport for StandardRfbKvmTransport {
             stream.set_nodelay(true).ok();
             Ok(Upstream {
                 conn: Conn {
-                    stream,
+                    stream: Box::new(stream),
                     buf: Vec::new(),
                     io_timeout: self.timeout,
                 },
@@ -195,7 +197,7 @@ pub async fn run_bridge(
     .await?;
     session.set_status("active");
 
-    let (mut rd, mut wr) = conn.stream.into_split();
+    let (mut rd, mut wr) = tokio::io::split(conn.stream);
     let mut ubuf = conn.buf;
     let mut keys = KeyState::new(opts.layout);
     let mut zrle: Option<Zrle> = None;

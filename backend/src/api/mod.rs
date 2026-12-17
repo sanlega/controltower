@@ -467,6 +467,7 @@ async fn ws_kvm(
                 } else {
                     Box::new(IntelRedirectionKvmTransport {
                         addr: c.redir_addr,
+                        tls: c.row.tls,
                         user: c.row.username.clone(),
                         pass: c.password.clone(),
                         timeout: st.cfg.kvm_connect_timeout,
@@ -514,6 +515,7 @@ async fn ws_sol(
             s.set_status("connecting");
             let conn = match sol::open(
                 c.redir_addr,
+                c.row.tls,
                 &c.row.username,
                 &c.password,
                 st.cfg.kvm_connect_timeout,
