@@ -49,4 +49,4 @@ Pasa la contraseña por variable de entorno; no la escribas en ficheros del repo
 | KVM con imagen real | ⏳ pendiente: el equipo no tiene monitor (AMT envía negro y corta a ~28 s) |
 | SOL: sesión abierta y estable | ✅ (sin datos: el puerto serie no se usa) |
 | SOL: BIOS de HP (Startup Menu y BIOS Setup) con `UseSOL` | ✅ ANSI/CP437 en 80×25; flechas, Enter y teclas F (SCO: F1 = `ESC[M` … F10 = `ESC[V`, traducidas por la consola en modo BIOS) |
-| IDE-R: niveles 1 y 2 (redirección y dispositivo en firmware) | ✅; nivel 3 y arranque desde imagen pendientes |
+| IDE-R: niveles 1 y 2 (redirección y dispositivo en firmware) | ✅. Arranque desde ISO **pendiente**: la BIOS de HP solo expone el CD virtual si el arranque lleva `UseIDER` (sin él no sale en F9 ni recibe comandos); con `UseIDER` lee el catálogo El Torito y el primer sector de la imagen EFI, y en la única prueba AMT dejó de responder justo después (hubo que quitar la corriente). Fallos vistos: cae a PXE |
