@@ -642,4 +642,76 @@ export const en: Record<string, string> = {
   h: "h",
   GB: "GB",
   Menú: "Menu",
+  "Arranque en red": "Network boot",
+  "Arch / CachyOS (archiso)": "Arch / CachyOS (archiso)",
+  "Ubuntu y derivadas (casper)": "Ubuntu and derivatives (casper)",
+  "Debian live (live-boot)": "Debian live (live-boot)",
+  "Fedora live (dracut)": "Fedora live (dracut)",
+  "Instalador RHEL/Fedora (anaconda)": "RHEL/Fedora installer (anaconda)",
+  "Instalador openSUSE": "openSUSE installer",
+  Alpine: "Alpine",
+  "Windows (wimboot)": "Windows (wimboot)",
+  "ISO completo (sanboot)": "Whole ISO (sanboot)",
+  Personalizado: "Custom",
+  Guardado: "Saved",
+  "Servidor de arranque": "Boot server",
+  Desactivado: "Disabled",
+  "IP del servidor": "Server IP",
+  desconocida: "unknown",
+  desactivado: "disabled",
+  "Faltan binarios de iPXE en {dir}: {files}":
+    "iPXE binaries missing in {dir}: {files}",
+  "Funciona como proxyDHCP: el router sigue dando las IPs y este servidor solo añade el arranque. No debe haber otro servidor PXE en la red. Con Secure Boot activado, iPXE (sin firmar) no arranca.":
+    "Works as proxyDHCP: the router still hands out IPs and this server only adds the boot info. There must be no other PXE server on the network. With Secure Boot on, iPXE (unsigned) will not start.",
+  "Responder a los equipos que arrancan por red":
+    "Answer machines that boot from the network",
+  "IP del servidor en la LAN": "Server IP on the LAN",
+  "Vacío = detectarla automáticamente": "Empty = detect automatically",
+  "Equipos sin asignación": "Machines without an assignment",
+  "Ignorarlos (arrancan desde disco)": "Ignore them (they boot from disk)",
+  "Mostrarles un menú con todas las imágenes":
+    "Show them a menu with every image",
+  "iPXE para UEFI": "iPXE for UEFI",
+  "snponly.efi usa el driver de red del firmware (más compatible); ipxe.efi trae sus propios drivers.":
+    "snponly.efi uses the firmware's network driver (more compatible); ipxe.efi brings its own drivers.",
+  "Espera del menú (segundos)": "Menu timeout (seconds)",
+  "Arranque de {name}": "Boot settings for {name}",
+  "Detectado: {kind}": "Detected: {kind}",
+  Modo: "Mode",
+  "Automático (lo detectado)": "Automatic (as detected)",
+  "Personalizado: kernel, initrd y parámetros":
+    "Custom: kernel, initrd and parameters",
+  "Kernel (ruta dentro del ISO)": "Kernel (path inside the ISO)",
+  "Initrds (separados por espacios)": "Initrds (space separated)",
+  "Parámetros del kernel": "Kernel parameters",
+  "{base} = carpeta raíz del ISO por HTTP, {iso} = el ISO entero":
+    "{base} = ISO root folder over HTTP, {iso} = the whole ISO",
+  "No hay imágenes. Súbelas en Medios virtuales.":
+    "No images. Upload them in Virtual media.",
+  "Ajustado a mano": "Set by hand",
+  "Arrancar por red ahora": "Network boot now",
+  "Se reiniciarán o encenderán {n} equipos para que arranquen desde la red.":
+    "{n} machines will be reset or powered on to boot from the network.",
+  Arrancar: "Boot",
+  Asignado: "Assigned",
+  "Asignar imagen": "Assign image",
+  Asignar: "Assign",
+  "Equipos AMT": "AMT machines",
+  "Otras MAC (sin AMT)": "Other MACs (no AMT)",
+  "Separadas por espacios o comas": "Separated by spaces or commas",
+  "Solo una vez (el siguiente arranque vuelve al disco)":
+    "Only once (the next boot goes back to disk)",
+  "Arrancar ahora por red los equipos AMT (reinicia o enciende)":
+    "Network boot the AMT machines now (resets or powers on)",
+  Asignaciones: "Assignments",
+  "Ningún equipo tiene imagen asignada.": "No machine has an image assigned.",
+  "Usada {ago}": "Used {ago}",
+  "Pendiente (una vez)": "Pending (once)",
+  Siempre: "Always",
+  Quitar: "Remove",
+  Registro: "Log",
+  "Todavía no ha arrancado nadie por red.":
+    "Nobody has booted from the network yet.",
+  "Sirve las imágenes por PXE a los equipos de la LAN":
+    "Serves the images over PXE to machines on the LAN",
 };

@@ -57,6 +57,28 @@ Con la red *bridge* por defecto de Docker los broadcasts **no salen a la LAN**. 
 
 Además, el equipo debe tener Wake-on-LAN activado en la BIOS (en HP: «S5 Wake on LAN») y estar conectado por cable.
 
+## Arranque en red (PXE)
+
+La página **Arranque en red** sirve por red las imágenes de *Medios virtuales* (mucho más rápido que USB-R/IDE-R, que AMT limita a ~1 MB/s). Cómo funciona:
+
+1. **proxyDHCP** (UDP 67 y 4011): el router sigue dando las IPs; AMT Control solo añade «arranca desde aquí». Responde únicamente a las MAC con una asignación (o a todas si activas el menú). No puede haber otro servidor PXE en la LAN.
+2. **TFTP** (UDP 69): entrega iPXE (`undionly.kpxe` en BIOS, `snponly.efi`/`ipxe.efi` en UEFI).
+3. **HTTP** (`PXE_HTTP_BIND`, por defecto `:8081`): iPXE descarga el script y luego el kernel, el initrd y la imagen raíz **directamente desde dentro del ISO**, sin extraerlo.
+
+Distribuciones detectadas solas (igual que netboot.xyz): Arch/CachyOS/EndeavourOS/SystemRescue (archiso), Ubuntu y derivadas (casper, descarga el ISO entero a RAM: necesita RAM > tamaño del ISO + 2 GB), Debian/Kali live, Fedora live, instaladores RHEL/Rocky/Alma/Fedora, openSUSE, Alpine y Windows PE (wimboot). El resto arranca con `sanboot` del ISO completo (funciona sobre todo en BIOS). En cada imagen puedes fijar kernel, initrd y parámetros a mano.
+
+Despliegue (necesita la red del host para ver los broadcasts DHCP):
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.pxe.yml up -d --build
+```
+
+- La web pasa a escuchar en `127.0.0.1:${HOST_PORT:-8080}` del host (Tailscale/Cloudflare deben apuntar ahí, no al nombre del contenedor).
+- En Dokploy: añade `docker-compose.pxe.yml` como segundo fichero de compose o copia sus claves al compose de la app.
+- El servidor HTTP de PXE **no pide sesión** (los equipos que arrancan no pueden iniciarla): solo responde con PXE activado, solo a IPs de `AMT_ALLOWED_CIDRS`, solo GET, y cada imagen va bajo una clave aleatoria en la URL. No lo publiques fuera de la LAN.
+- Si la IP detectada no es la de la LAN, fíjala en *Arranque en red → IP del servidor en la LAN*.
+- Secure Boot debe estar desactivado (iPXE no está firmado).
+
 ## Usuarios y roles
 
 El primer arranque crea el administrador de `ADMIN_USERNAME`/`ADMIN_PASSWORD`. Los demás usuarios se crean en **Configuración → Usuarios**, con uno de estos roles:

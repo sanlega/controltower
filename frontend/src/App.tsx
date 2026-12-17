@@ -14,6 +14,7 @@ import { KvmPage } from '@/pages/Kvm'
 import { LoginPage } from '@/pages/Login'
 import { MediaPage } from '@/pages/Media'
 import { MultiKvmPage } from '@/pages/MultiKvm'
+import { PxePage } from '@/pages/Pxe'
 import { SettingsPage } from '@/pages/Settings'
 import { SolPage } from '@/pages/Sol'
 import { TasksPage } from '@/pages/Tasks'
@@ -65,6 +66,7 @@ export function App() {
             <Route path="/bulk" element={<BulkPage />} />
             <Route path="/tasks" element={<TasksPage />} />
             <Route path="/media" element={<MediaPage />} />
+            <Route path="/pxe" element={<PxePage />} />
             <Route path="/inventory" element={<InventoryPage />} />
             <Route path="/audit" element={<AuditPage />} />
             <Route path="/settings" element={<SettingsPage />} />

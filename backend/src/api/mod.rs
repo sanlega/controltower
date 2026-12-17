@@ -130,6 +130,22 @@ pub fn routes() -> Router<AppState> {
             "/settings",
             get(crate::settings::get).put(crate::settings::put),
         )
+        .route("/pxe", get(crate::pxe::get))
+        .route(
+            "/pxe/settings",
+            axum::routing::put(crate::pxe::put_settings),
+        )
+        .route("/pxe/images", get(crate::pxe::images))
+        .route(
+            "/pxe/images/{id}",
+            axum::routing::put(crate::pxe::put_image),
+        )
+        .route(
+            "/pxe/assignments",
+            get(crate::pxe::assignments).post(crate::pxe::assign),
+        )
+        .route("/pxe/assignments/{id}", delete(crate::pxe::unassign))
+        .route("/pxe/log", get(crate::pxe::get_log))
         .route("/ws/kvm/{sid}", get(ws_kvm))
         .route("/ws/sol/{sid}", get(ws_sol))
         .route("/ws/events", get(ws_events))

@@ -80,7 +80,7 @@ fn admin_only(method: &Method, path: &str) -> bool {
     let seg: Vec<&str> = path.trim_matches('/').split('/').collect();
     match seg.as_slice() {
         ["users", ..] | ["notifications", ..] | ["audit", ..] | ["discovery", ..] => true,
-        ["groups", ..] | ["settings"] => !safe,
+        ["groups", ..] | ["settings"] | ["pxe", "settings"] | ["pxe", "images", _] => !safe,
         ["devices"] => !safe,
         ["devices", _] => !safe,
         ["devices", _, "amt-config"] | ["devices", _, "kvm", "enable"] => true,

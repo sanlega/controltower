@@ -55,6 +55,7 @@ pub struct AppState {
     pub events: broadcast::Sender<Event>,
     pub login_limiter: Arc<crate::auth::RateLimiter>,
     pub live: Arc<crate::settings::LiveSettings>,
+    pub pxe: Arc<crate::pxe::Pxe>,
 }
 
 impl AppState {

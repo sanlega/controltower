@@ -67,6 +67,7 @@ fn base_cmd(dir: &TempDir, port: u16) -> Command {
         .env("AMT_ALLOWED_CIDRS", "10.250.0.0/24")
         .env("AMT_POLL_INTERVAL_SECONDS", "3600")
         .env("RUST_LOG", "warn")
+        .env("PXE_LISTEN", "false")
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
     c
@@ -81,9 +82,17 @@ fn free_port() -> u16 {
 }
 
 async fn start() -> Server {
+    start_with(&[]).await
+}
+
+async fn start_with(env: &[(&str, String)]) -> Server {
     let dir = temp_dir();
     let port = free_port();
-    let child = base_cmd(&dir, port).spawn().unwrap();
+    let mut cmd = base_cmd(&dir, port);
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    let child = cmd.spawn().unwrap();
     let base = format!("http://127.0.0.1:{port}");
     let s = Server {
         child,
@@ -1196,4 +1205,147 @@ async fn live_settings_and_own_sessions() {
         other.send(M::GET, "/auth/me", None, false).await.0,
         StatusCode::OK
     );
+}
+
+#[tokio::test]
+async fn pxe_assignment_serves_keyed_boot_script_once() {
+    use reqwest::Method as M;
+    use sha2::{Digest, Sha256};
+    let pxe_port = free_port();
+    let s = start_with(&[
+        ("PXE_LISTEN", "true".into()),
+        ("PXE_HTTP_BIND", format!("127.0.0.1:{pxe_port}")),
+        ("AMT_ALLOWED_CIDRS", "10.250.0.0/24,127.0.0.0/8".into()),
+    ])
+    .await;
+    let c = Client::login(&s.base).await;
+    let pxe = format!("http://127.0.0.1:{pxe_port}");
+    // Disabled by default: the boot server answers nothing.
+    let r = reqwest::get(format!("{pxe}/pxe/boot.ipxe")).await.unwrap();
+    assert_eq!(r.status(), StatusCode::NOT_FOUND);
+    let (st, v) = c
+        .send(
+            M::PUT,
+            "/pxe/settings",
+            Some(json!({"enabled": true, "server_ip": "127.0.0.1", "unknown_clients": "ignore", "efi_binary": "snponly.efi", "menu_timeout_seconds": 20})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["http_url"], pxe);
+    let (st, _) = c
+        .send(
+            M::PUT,
+            "/pxe/settings",
+            Some(json!({"unknown_clients": "everyone"})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // Upload a small (non-ISO) image: PXE falls back to sanboot of the whole file.
+    let img: Vec<u8> = (0..4096).map(|i| (i % 253) as u8).collect();
+    let (st, b) = c
+        .send(
+            M::POST,
+            "/images/uploads",
+            Some(json!({"filename": "tiny.iso", "size": img.len(), "sha256": hex::encode(Sha256::digest(&img))})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED, "{b}");
+    let up = b["upload_id"].as_str().unwrap().to_string();
+    let r = c
+        .http
+        .put(format!("{}/api/v1/images/uploads/{up}?offset=0", c.base))
+        .header("cookie", &c.cookie)
+        .header("origin", &c.base)
+        .header("x-csrf-token", &c.csrf)
+        .body(img.clone())
+        .send()
+        .await
+        .unwrap();
+    assert!(r.status().is_success());
+    let (st, b) = c
+        .send(
+            M::POST,
+            &format!("/images/uploads/{up}/complete"),
+            Some(json!({})),
+            true,
+        )
+        .await;
+    assert!(st.is_success(), "{b}");
+    let (_, imgs) = c.send(M::GET, "/pxe/images", None, false).await;
+    assert_eq!(imgs[0]["effective"]["kind"], "sanboot", "{imgs}");
+    let image_id = imgs[0]["id"].as_str().unwrap().to_string();
+
+    let (st, b) = c
+        .send(
+            M::POST,
+            "/pxe/assignments",
+            Some(
+                json!({"image_id": image_id, "macs": ["10:E7:C6:00:00:01", "nope"], "once": true}),
+            ),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{b}");
+    assert_eq!(b["results"][0]["ok"], true);
+    assert_eq!(b["results"][1]["ok"], false);
+
+    // Unknown MAC: no image. Assigned MAC: chain to the keyed image script, only once.
+    let text = |u: String| async move { reqwest::get(u).await.unwrap().text().await.unwrap() };
+    assert!(
+        text(format!("{pxe}/pxe/boot.ipxe?mac=aa-bb-cc-dd-ee-ff"))
+            .await
+            .contains("exit 1")
+    );
+    let first = text(format!("{pxe}/pxe/boot.ipxe?mac=10-e7-c6-00-00-01")).await;
+    let url = first
+        .lines()
+        .find_map(|l| l.strip_prefix("chain "))
+        .and_then(|l| l.split_whitespace().next())
+        .unwrap_or_else(|| panic!("{first}"))
+        .to_string();
+    assert!(
+        url.starts_with(&format!("{pxe}/pxe/i/{image_id}/")),
+        "{url}"
+    );
+    let script = text(url.clone()).await;
+    assert!(
+        script.starts_with("#!ipxe") && script.contains("sanboot"),
+        "{script}"
+    );
+    let again = text(format!("{pxe}/pxe/boot.ipxe?mac=10-e7-c6-00-00-01")).await;
+    assert!(again.contains("exit 1"), "once: {again}");
+
+    // The ISO is served with Range; a wrong key is a 404.
+    let iso_url = url.replace("/boot.ipxe", "/image.iso");
+    let r = reqwest::Client::new()
+        .get(&iso_url)
+        .header("range", "bytes=10-19")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(r.bytes().await.unwrap().as_ref(), &img[10..20]);
+    let bad = format!("{pxe}/pxe/i/{image_id}/{}/image.iso", "0".repeat(32));
+    assert_eq!(
+        reqwest::get(bad).await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
+
+    let (_, log) = c.send(M::GET, "/pxe/log", None, false).await;
+    assert!(log.as_array().is_some_and(|l| !l.is_empty()), "{log}");
+    let (_, a) = c.send(M::GET, "/pxe/assignments", None, false).await;
+    assert!(a[0]["consumed_at"].is_string(), "{a}");
+    let (st, _) = c
+        .send(
+            M::DELETE,
+            &format!("/pxe/assignments/{}", a[0]["id"].as_str().unwrap()),
+            None,
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
 }

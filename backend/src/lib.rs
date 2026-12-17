@@ -15,6 +15,7 @@ pub mod error;
 pub mod media;
 pub mod monitoring;
 pub mod notify;
+pub mod pxe;
 pub mod redirection;
 pub mod scheduler;
 pub mod security;

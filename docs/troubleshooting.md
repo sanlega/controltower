@@ -18,6 +18,9 @@
 | Subida de ISO cortada a medias | Red o túnel caído | Elige el mismo archivo otra vez: se reanuda desde el último trozo confirmado (las subidas sin terminar se borran a las 48 h) |
 | Arranque a BIOS no entra | Override no aplicado por el firmware | Mira la auditoría (`boot.*`) y repite; algunos firmwares requieren apagado completo |
 | Live ISO por IDE-R entra en «emergency mode» («Timed out starting DRM module load target») | El driver gráfico se carga desde el CD virtual, que es lento (~1 MB/s), y vence el timeout de systemd | En la shell: `systemctl cancel; modprobe i915; systemctl isolate graphical.target` (o instala y arranca desde disco) |
+| PXE: el equipo no recibe nada («PXE-E16 No offer received» o salta al disco) | PXE desactivado, sin asignación para su MAC, contenedor sin red del host, otro servidor PXE | *Arranque en red* → Registro: si no aparece la oferta, revisa `docker-compose.pxe.yml`, que los listeners estén «ok» y que la MAC asignada sea la de la NIC que arranca |
+| PXE: iPXE carga pero falla el kernel o la imagen | IP del servidor mal detectada, firewall del host en 8081, Secure Boot | Fija la IP de la LAN en *Arranque en red*; abre TCP 8081 en el host; desactiva Secure Boot |
+| PXE: Ubuntu se queda sin memoria al arrancar | casper descarga el ISO entero a RAM | Hace falta RAM > tamaño del ISO + 2 GB |
 
 Los motivos de cierre de KVM/SOL aparecen en la consola y en «Eventos y auditoría» (`kvm.session.end`).
 

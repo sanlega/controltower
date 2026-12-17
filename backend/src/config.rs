@@ -32,6 +32,12 @@ pub struct Config {
     pub secure_cookies: bool,
     /// tailscaled LocalAPI socket (Unix socket or Windows named pipe); enables Tailscale login.
     pub tailscale_socket: Option<String>,
+    /// Bind PXE listeners (UDP 67/4011/69 + HTTP). PXE_LISTEN=false turns them off.
+    pub pxe_listen: bool,
+    /// PXE HTTP listener (iPXE scripts and ISO contents); PXE_HTTP_BIND=off disables it.
+    pub pxe_http_bind: Option<SocketAddr>,
+    /// Folder with undionly.kpxe, ipxe.efi, snponly.efi, wimboot.
+    pub pxe_ipxe_dir: PathBuf,
 }
 
 #[derive(Clone)]
@@ -199,6 +205,22 @@ impl Config {
             media_max_bytes: media_gb * 1024 * 1024 * 1024,
             session_ttl: Duration::from_secs(num("SESSION_TTL_HOURS", 12u64, &mut errors) * 3600),
             tailscale_socket: var("TAILSCALE_SOCKET"),
+            pxe_listen: var("PXE_LISTEN").is_none_or(|v| v != "false" && v != "0"),
+            pxe_http_bind: match var("PXE_HTTP_BIND").as_deref() {
+                Some("off") => None,
+                v => match v.unwrap_or("0.0.0.0:8081").parse() {
+                    Ok(a) => Some(a),
+                    Err(_) => {
+                        errors.push(
+                            "PXE_HTTP_BIND: dirección inválida (ej. 0.0.0.0:8081) u off".into(),
+                        );
+                        None
+                    }
+                },
+            },
+            pxe_ipxe_dir: var("PXE_IPXE_DIR")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("./ipxe")),
         };
         if cfg.policy.cidrs.is_empty() {
             errors.push("AMT_ALLOWED_CIDRS no contiene ninguna red válida".into());

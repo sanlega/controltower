@@ -61,6 +61,7 @@ async fn run(cfg: Config) -> Result<(), String> {
             std::time::Duration::from_secs(15 * 60),
         )),
         live: Arc::new(amt_control::settings::LiveSettings::new(&cfg)),
+        pxe: Arc::new(amt_control::pxe::Pxe::default()),
         cfg: cfg.clone(),
         db: pool.clone(),
         crypto,
@@ -68,6 +69,7 @@ async fn run(cfg: Config) -> Result<(), String> {
     };
 
     st.live.load(&pool).await;
+    st.pxe.load(&pool).await;
     st.sessions.set_kvm_max(st.live.get().kvm_max_sessions);
     auth::bootstrap_admin(&st).await?;
     // Sessions and mounts never survive a restart: mark leftovers as closed.
@@ -91,6 +93,7 @@ async fn run(cfg: Config) -> Result<(), String> {
     }
     monitoring::spawn(st.clone());
     amt_control::scheduler::spawn(st.clone());
+    amt_control::pxe::spawn(st.clone());
 
     let app = router(st).into_make_service_with_connect_info::<SocketAddr>();
     let listener = tokio::net::TcpListener::bind(cfg.bind)

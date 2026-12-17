@@ -44,7 +44,7 @@ pub fn magic_packet(mac: [u8; 6]) -> [u8; 102] {
 }
 
 /// MAC to wake: the one set on the device, else the first NIC from the AMT inventory.
-async fn device_mac(st: &AppState, id: &str, settings: &str) -> ApiResult<[u8; 6]> {
+pub async fn device_mac(st: &AppState, id: &str, settings: &str) -> ApiResult<[u8; 6]> {
     let set: Value = serde_json::from_str(settings).unwrap_or(json!({}));
     if let Some(m) = set["wol_mac"].as_str().and_then(parse_mac) {
         return Ok(m);
