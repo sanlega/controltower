@@ -29,11 +29,12 @@ const RANGES = [
   { h: 720, label: '30 d' },
 ]
 // Status colours (app palette): good / partial / bad. Bad also gets a hatch so it never relies on colour.
-const GOOD = '#34d399'
-const PARTIAL = '#fbbf24'
-const BAD = '#f87171'
-const OFF = '#3b4a5c'
-const LINE = '#22d3ee'
+// Theme variables, so the chart follows the light/dark theme.
+const GOOD = 'var(--color-ok)'
+const PARTIAL = 'var(--color-warn)'
+const BAD = 'var(--color-bad)'
+const OFF = 'var(--color-line)'
+const LINE = 'var(--color-accent)'
 const W = 600
 
 const fmtTime = (s: number, hours: number) =>
@@ -106,7 +107,7 @@ export function HistoryCard({ id }: { id: string }) {
           <defs>
             <pattern id="hatch-bad" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
               <rect width="4" height="4" fill={BAD} />
-              <line x1="0" y1="0" x2="0" y2="4" stroke="#111821" strokeWidth="1.5" />
+              <line x1="0" y1="0" x2="0" y2="4" stroke="var(--color-panel)" strokeWidth="1.5" />
             </pattern>
           </defs>
         </svg>
@@ -122,10 +123,10 @@ export function HistoryCard({ id }: { id: string }) {
           <div className="mb-1 text-xs text-muted">{t('Latencia de AMT (ms)')}</div>
           <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-28 w-full" onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
             {[0.5, 1].map((f) => (
-              <line key={f} x1={0} x2={W} y1={H - f * H * (1 / 1.15)} y2={H - f * H * (1 / 1.15)} stroke="#233040" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+              <line key={f} x1={0} x2={W} y1={H - f * H * (1 / 1.15)} y2={H - f * H * (1 / 1.15)} stroke="var(--color-line)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
             ))}
             <path d={d} fill="none" stroke={LINE} strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-            {hover && <line x1={x(hover.t)} x2={x(hover.t)} y1={0} y2={H} stroke="#8a9aab" strokeWidth={1} vectorEffect="non-scaling-stroke" />}
+            {hover && <line x1={x(hover.t)} x2={x(hover.t)} y1={0} y2={H} stroke="var(--color-muted)" strokeWidth={1} vectorEffect="non-scaling-stroke" />}
           </svg>
           <span className="absolute top-6 right-0 text-[10px] text-muted tabular-nums">{Math.round(max / 1.15)} ms</span>
           {/* Markers as HTML so they stay round (the SVG stretches). Only when sparse, plus the hovered one. */}

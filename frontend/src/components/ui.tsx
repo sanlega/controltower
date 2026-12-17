@@ -8,7 +8,7 @@ import { t } from '@/lib/i18n'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'outline'
 const variants: Record<Variant, string> = {
-  primary: 'bg-accent text-black hover:bg-cyan-300 font-medium',
+  primary: 'bg-accent text-bg hover:bg-cyan-300 font-medium',
   secondary: 'bg-panel-2 text-fg hover:bg-line border border-line',
   outline: 'border border-line text-fg hover:bg-panel-2',
   ghost: 'text-muted hover:text-fg hover:bg-panel-2',
