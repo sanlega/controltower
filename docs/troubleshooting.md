@@ -49,4 +49,4 @@ Pasa la contraseña por variable de entorno; no la escribas en ficheros del repo
 | KVM con imagen real | ⏳ pendiente: el equipo no tiene monitor (AMT envía negro y corta a ~28 s) |
 | SOL: sesión abierta y estable | ✅ (sin datos: el puerto serie no se usa) |
 | SOL: BIOS de HP (Startup Menu y BIOS Setup) con `UseSOL` | ✅ ANSI/CP437 en 80×25; flechas, Enter y teclas F (SCO: F1 = `ESC[M` … F10 = `ESC[V`, traducidas por la consola en modo BIOS) |
-| IDE-R: niveles 1 y 2 (redirección y dispositivo en firmware) | ✅; nivel 3 y arranque desde imagen pendientes |
+| IDE-R: arranque UEFI desde ISO montada | ✅ ISO de Debian 13 con GRUB visible por SOL (`UseSOL`); tarda un rato en arrancar porque la imagen va por AMT. Tras «EFI stub: …» Linux solo sale por SOL si su línea de kernel lleva `console=ttyS…` |
