@@ -53,6 +53,18 @@ Con la red *bridge* por defecto de Docker los broadcasts **no salen a la LAN**. 
 
 Además, el equipo debe tener Wake-on-LAN activado en la BIOS (en HP: «S5 Wake on LAN») y estar conectado por cable.
 
+## Usuarios y roles
+
+El primer arranque crea el administrador de `ADMIN_USERNAME`/`ADMIN_PASSWORD`. Los demás usuarios se crean en **Configuración → Usuarios**, con uno de estos roles:
+
+| Rol | Puede |
+|---|---|
+| Administrador | Todo: usuarios, equipos (alta, edición, baja), grupos, notificaciones, auditoría, configuración de AMT, búsqueda en la red |
+| Operador | Manejar equipos: energía, arranque, KVM, SOL, medios virtuales, operaciones masivas, Wake-on-LAN, tareas programadas |
+| Solo lectura | Consultar estado, inventario, historial y eventos |
+
+El servidor comprueba el rol en cada petición; la interfaz solo oculta lo que no se puede usar. Cambiar el rol o la contraseña de un usuario cierra sus sesiones. No se puede borrar ni degradar al último administrador.
+
 ## Buscar equipos en la red
 
 **Panel → Buscar en la red** escanea `AMT_ALLOWED_CIDRS` (o una subred dentro de ellas, como máximo 4096 direcciones) buscando los puertos 16992/16993 permitidos. De cada puerto abierto lee solo la cabecera `Server` de `GET /`, que trae la versión de AMT; no envía credenciales. Los equipos ya registrados salen enlazados; el resto se añade con un clic (el formulario llega con la IP rellena y falta la contraseña). Cada escaneo queda en la auditoría (`discovery.scan`).

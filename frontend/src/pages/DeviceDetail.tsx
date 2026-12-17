@@ -14,6 +14,7 @@ import { AMT_STATE_LABEL, formatDate, POWER_LABEL, timeAgo } from '@/lib/utils'
 import { InventoryDetails } from './Inventory'
 import { HistoryCard } from '@/features/history/HistoryCard'
 import { AmtConfigDialog } from '@/features/amtconfig/AmtConfigDialog'
+import { useIsAdmin } from '@/stores/auth'
 import { t } from '@/lib/i18n'
 
 function Row({ k, v }: { k: string; v: React.ReactNode }) {
@@ -33,6 +34,7 @@ export function DeviceDetailPage() {
   const nav = useNavigate()
   const qc = useQueryClient()
   const dev = useDevice(id)
+  const isAdmin = useIsAdmin()
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
 
@@ -79,12 +81,16 @@ export function DeviceDetailPage() {
             <Button variant="ghost" size="icon" title={t('Probar conexión')} loading={busy === 'test'} onClick={() => act('test', () => api.post(`/devices/${d.id}/test`), t('Conexión AMT correcta'))}>
               {busy !== 'test' && <PlugZap className="h-4 w-4" />}
             </Button>
-            <Button variant="ghost" size="icon" title={t('Editar')} onClick={() => setEditing(true)}>
-              <Pencil className="h-4 w-4" />
-            </Button>
-            <Button variant="ghost" size="icon" title={t('Eliminar')} onClick={remove}>
-              <Trash2 className="h-4 w-4" />
-            </Button>
+            {isAdmin && (
+              <>
+                <Button variant="ghost" size="icon" title={t('Editar')} onClick={() => setEditing(true)}>
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                <Button variant="ghost" size="icon" title={t('Eliminar')} onClick={remove}>
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </>
+            )}
           </>
         }
       />
@@ -137,6 +143,7 @@ function CapabilitiesCard({ d }: { d: Device }) {
   }
   const needsEnable = c && (!c.kvm_enabled || !c.redirection_listener)
   const [configuring, setConfiguring] = useState(false)
+  const isAdmin = useIsAdmin()
   return (
     <Card>
       <CardHeader
@@ -167,14 +174,16 @@ function CapabilitiesCard({ d }: { d: Device }) {
               <TriangleAlert className="h-3.5 w-3.5 shrink-0" /> {n}
             </p>
           ))}
-          {needsEnable && (
+          {needsEnable && isAdmin && (
             <Button className="mt-2 w-full" variant="primary" loading={busy === 'en'} onClick={() => run('en', () => api.post(`/devices/${d.id}/kvm/enable`), t('KVM y redirección activados'))}>
               {t('Activar KVM y redirección')}
             </Button>
           )}
-          <Button className="mt-2 w-full" variant="outline" onClick={() => setConfiguring(true)}>
-            <Settings2 className="h-4 w-4" /> {t('Configurar AMT')}
-          </Button>
+          {isAdmin && (
+            <Button className="mt-2 w-full" variant="outline" onClick={() => setConfiguring(true)}>
+              <Settings2 className="h-4 w-4" /> {t('Configurar AMT')}
+            </Button>
+          )}
           <div className="mt-1 text-[11px] text-muted">{t('Actualizado {when}', { when: timeAgo(d.capabilities_updated_at) })}</div>
         </div>
       )}

@@ -108,12 +108,16 @@ struct Client {
 
 impl Client {
     async fn login(base: &str) -> Client {
+        Self::login_as(base, "admin", ADMIN_PW).await
+    }
+
+    async fn login_as(base: &str, user: &str, pw: &str) -> Client {
         let http = reqwest::Client::new();
         let r = http
             .post(format!("{base}/api/v1/auth/login"))
             .header("origin", base)
             .header("content-type", "application/json")
-            .body(json!({"username": "admin", "password": ADMIN_PW}).to_string())
+            .body(json!({"username": user, "password": pw}).to_string())
             .send()
             .await
             .unwrap();
@@ -730,4 +734,144 @@ async fn discovery_scan_stays_inside_allowed_networks() {
         )
         .await;
     assert_eq!(st, StatusCode::FORBIDDEN, "CSRF required");
+}
+
+#[tokio::test]
+async fn roles_limit_what_each_user_can_do() {
+    use reqwest::Method as M;
+    let s = start().await;
+    let admin = Client::login(&s.base).await;
+    let (st, me) = admin.send(M::GET, "/auth/me", None, false).await;
+    assert_eq!((st, me["role"].as_str()), (StatusCode::OK, Some("admin")));
+    let admin_id = admin.send(M::GET, "/users", None, false).await.1[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    for (u, r) in [("ope", "operator"), ("lec", "viewer")] {
+        let (st, b) = admin
+            .send(
+                M::POST,
+                "/users",
+                Some(json!({"username": u, "password": "password-123", "role": r})),
+                true,
+            )
+            .await;
+        assert_eq!(st, StatusCode::CREATED, "{b}");
+    }
+    let (st, _) = admin
+        .send(
+            M::POST,
+            "/users",
+            Some(json!({"username": "x", "password": "short", "role": "viewer"})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "short password");
+    let (_, d) = admin
+        .send(M::POST, "/devices", Some(json!({"name": "pc-r", "host": "10.250.0.40", "username": "admin", "password": AMT_PW})), true)
+        .await;
+    let id = d["id"].as_str().unwrap().to_string();
+
+    let ope = Client::login_as(&s.base, "ope", "password-123").await;
+    assert_eq!(
+        ope.send(M::GET, "/devices", None, false).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        ope.send(M::GET, "/users", None, false).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        ope.send(M::DELETE, &format!("/devices/{id}"), None, true)
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        ope.send(M::POST, "/discovery/scan", Some(json!({})), true)
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    // Allowed by role (fails later because the AMT host does not exist, not with 403).
+    let (st, _) = ope
+        .send(
+            M::POST,
+            &format!("/devices/{id}/power"),
+            Some(json!({"action": "on", "confirm": true})),
+            true,
+        )
+        .await;
+    assert_ne!(st, StatusCode::FORBIDDEN);
+
+    let lec = Client::login_as(&s.base, "lec", "password-123").await;
+    assert_eq!(
+        lec.send(M::GET, &format!("/devices/{id}"), None, false)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let (st, _) = lec
+        .send(
+            M::POST,
+            &format!("/devices/{id}/power"),
+            Some(json!({"action": "on", "confirm": true})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    assert_eq!(
+        lec.send(M::GET, "/audit", None, false).await.0,
+        StatusCode::FORBIDDEN
+    );
+
+    // The last admin cannot be demoted or deleted; nobody deletes themselves.
+    let (st, _) = admin
+        .send(
+            M::PATCH,
+            &format!("/users/{admin_id}"),
+            Some(json!({"role": "viewer"})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    assert_eq!(
+        admin
+            .send(M::DELETE, &format!("/users/{admin_id}"), None, true)
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+
+    // Changing a role signs that user out.
+    let users = admin.send(M::GET, "/users", None, false).await.1;
+    let lec_id = users
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["username"] == "lec")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (st, _) = admin
+        .send(
+            M::PATCH,
+            &format!("/users/{lec_id}"),
+            Some(json!({"role": "operator"})),
+            true,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(
+        lec.send(M::GET, "/devices", None, false).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        admin
+            .send(M::DELETE, &format!("/users/{lec_id}"), None, true)
+            .await
+            .0,
+        StatusCode::NO_CONTENT
+    );
 }

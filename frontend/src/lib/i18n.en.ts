@@ -521,4 +521,21 @@ export const en: Record<string, string> = {
   "AMT corta la sesión KVM tras este tiempo sin actividad.":
     "AMT ends the KVM session after this long without activity.",
   "Configurar AMT": "Configure AMT",
+  Administrador: "Administrator",
+  Operador: "Operator",
+  "Solo lectura": "Read-only",
+  "Usuario creado": "User created",
+  Usuarios: "Users",
+  "Operador: maneja los equipos (energía, arranque, KVM, SOL, medios, tareas). Solo lectura: consulta. Solo los administradores gestionan usuarios, equipos, notificaciones y la configuración de AMT.":
+    "Operator: runs the devices (power, boot, KVM, SOL, media, tasks). Read-only: views. Only administrators manage users, devices, notifications and AMT configuration.",
+  tú: "you",
+  "Rol cambiado": "Role changed",
+  "Nueva contraseña para {name} (mínimo 10 caracteres)":
+    "New password for {name} (at least 10 characters)",
+  "Contraseña cambiada": "Password changed",
+  "¿Borrar el usuario {name}?": "Delete user {name}?",
+  "Se cerrarán sus sesiones abiertas.": "Their open sessions will be closed.",
+  "Usuario borrado": "User deleted",
+  "Contraseña (mín. 10)": "Password (min. 10)",
+  "Cambiar mi contraseña": "Change my password",
 };

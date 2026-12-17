@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Button, ErrorBox, Field, Input } from '@/components/ui'
 import { api } from '@/lib/api'
 import { LangSwitch } from '@/components/Layout'
-import { useAuth } from '@/stores/auth'
+import { type Role, useAuth } from '@/stores/auth'
 import { t } from '@/lib/i18n'
 
 export function LoginPage() {
@@ -18,8 +18,8 @@ export function LoginPage() {
     setBusy(true)
     setError(null)
     try {
-      const r = await api.post<{ username: string; csrf_token: string }>('/auth/login', { username, password })
-      set(r.username, r.csrf_token)
+      const r = await api.post<{ username: string; csrf_token: string; role: Role }>('/auth/login', { username, password })
+      set(r.username, r.csrf_token, r.role)
     } catch (err) {
       setError(err)
     } finally {

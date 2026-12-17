@@ -1,4 +1,4 @@
-//! Local admin authentication: Argon2id passwords, cookie sessions, CSRF, login rate limiting.
+//! Local authentication: Argon2id passwords, cookie sessions, CSRF, roles, login rate limiting.
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -29,6 +29,62 @@ pub struct AuthUser {
     pub username: String,
     pub session_id: String,
     pub csrf: String,
+    pub role: Role,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    Admin,
+    Operator,
+    Viewer,
+}
+
+impl Role {
+    pub fn parse(s: &str) -> Option<Role> {
+        match s {
+            "admin" => Some(Role::Admin),
+            "operator" => Some(Role::Operator),
+            "viewer" => Some(Role::Viewer),
+            _ => None,
+        }
+    }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Role::Admin => "admin",
+            Role::Operator => "operator",
+            Role::Viewer => "viewer",
+        }
+    }
+}
+
+/// Changes reserved to admins: users, notification channels, audit, adding/removing/editing
+/// devices and groups, AMT configuration and network scans.
+fn admin_only(method: &Method, path: &str) -> bool {
+    let safe = matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS);
+    let seg: Vec<&str> = path.trim_matches('/').split('/').collect();
+    match seg.as_slice() {
+        ["users", ..] | ["notifications", ..] | ["audit", ..] | ["discovery", ..] => true,
+        ["groups", ..] => !safe,
+        ["devices"] => !safe,
+        ["devices", _] => !safe,
+        ["devices", _, "amt-config"] | ["devices", _, "kvm", "enable"] => true,
+        _ => false,
+    }
+}
+
+/// Role check for one API call (`path` relative to /api/v1).
+pub fn allowed(role: Role, method: &Method, path: &str) -> bool {
+    let safe = matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS);
+    match role {
+        Role::Admin => true,
+        Role::Operator => !admin_only(method, path),
+        // Viewers read; the only writes they may do concern their own session.
+        Role::Viewer => {
+            (safe && !admin_only(method, path))
+                || matches!(path, "/auth/logout" | "/auth/change-password")
+        }
+    }
 }
 
 /// Validates the session cookie; for state-changing methods also the CSRF header.
@@ -43,14 +99,15 @@ impl FromRequestParts<AppState> for AuthUser {
             .ok_or_else(ApiError::unauthorized)?;
         let sid = sha256_hex(&token);
         let row: Option<(String, String, String, String)> = sqlx::query_as(
-            "SELECT u.id, u.username, s.csrf_token, s.last_seen_at FROM sessions s JOIN users u ON u.id = s.user_id
+            "SELECT u.id, u.username, s.csrf_token, u.role FROM sessions s JOIN users u ON u.id = s.user_id
              WHERE s.id = ? AND s.revoked = 0 AND s.expires_at > ?",
         )
         .bind(&sid)
         .bind(now())
         .fetch_optional(&st.db)
         .await?;
-        let (id, username, csrf, _) = row.ok_or_else(ApiError::unauthorized)?;
+        let (id, username, csrf, role) = row.ok_or_else(ApiError::unauthorized)?;
+        let role = Role::parse(&role).unwrap_or(Role::Viewer);
 
         let safe = matches!(parts.method, Method::GET | Method::HEAD | Method::OPTIONS);
         if !safe {
@@ -67,6 +124,14 @@ impl FromRequestParts<AppState> for AuthUser {
         if parts.headers.contains_key(axum::http::header::UPGRADE) && !same_origin(parts) {
             return Err(ApiError::forbidden("origen no permitido"));
         }
+        let path = parts.uri.path();
+        let path = path.strip_prefix("/api/v1").unwrap_or(path);
+        if !allowed(role, &parts.method, path) {
+            return Err(ApiError::forbidden(format!(
+                "tu rol ({}) no permite esta acción",
+                role.as_str()
+            )));
+        }
         sqlx::query("UPDATE sessions SET last_seen_at = ? WHERE id = ?")
             .bind(now())
             .bind(&sid)
@@ -77,6 +142,7 @@ impl FromRequestParts<AppState> for AuthUser {
             username,
             session_id: sid,
             csrf,
+            role,
         })
     }
 }
@@ -172,6 +238,8 @@ pub fn routes() -> Router<AppState> {
         .route("/change-password", post(change_password))
 }
 
+pub mod users;
+
 #[derive(Deserialize)]
 struct LoginReq {
     username: String,
@@ -193,19 +261,19 @@ async fn login(
             "demasiados intentos; espera 15 minutos",
         ));
     }
-    let row: Option<(String, String, String)> =
-        sqlx::query_as("SELECT id, username, password_hash FROM users WHERE username = ?")
+    let row: Option<(String, String, String, String)> =
+        sqlx::query_as("SELECT id, username, password_hash, role FROM users WHERE username = ?")
             .bind(&req.username)
             .fetch_optional(&st.db)
             .await?;
     // Verify even for unknown users to keep timing similar.
     let (ok, user) = match row {
-        Some((id, username, hash)) => {
+        Some((id, username, hash, role)) => {
             let pw = req.password.clone();
             let ok = tokio::task::spawn_blocking(move || verify_password(&pw, &hash))
                 .await
                 .unwrap_or(false);
-            (ok, Some((id, username)))
+            (ok, Some((id, username, role)))
         }
         None => {
             let pw = req.password.clone();
@@ -220,7 +288,7 @@ async fn login(
         }
     };
     let corr = uuid::Uuid::new_v4().to_string();
-    let Some((uid, username)) = user.filter(|_| ok) else {
+    let Some((uid, username, role)) = user.filter(|_| ok) else {
         st.login_limiter.fail(&ip);
         st.login_limiter.fail(&ukey);
         audit::record(
@@ -277,7 +345,7 @@ async fn login(
         .build();
     Ok((
         jar.add(cookie),
-        Json(json!({ "username": username, "csrf_token": csrf })),
+        Json(json!({ "username": username, "csrf_token": csrf, "role": role })),
     ))
 }
 
@@ -308,7 +376,7 @@ async fn logout(
 }
 
 async fn me(user: AuthUser) -> Json<serde_json::Value> {
-    Json(json!({ "username": user.username, "csrf_token": user.csrf }))
+    Json(json!({ "username": user.username, "csrf_token": user.csrf, "role": user.role }))
 }
 
 #[derive(Deserialize)]
@@ -367,4 +435,38 @@ async fn change_password(
     )
     .await;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod role_tests {
+    use super::*;
+
+    #[test]
+    fn role_matrix() {
+        let (g, p, d, pa) = (Method::GET, Method::POST, Method::DELETE, Method::PATCH);
+        // Viewer: reads only, never admin pages.
+        assert!(allowed(Role::Viewer, &g, "/devices"));
+        assert!(allowed(Role::Viewer, &g, "/devices/x/status"));
+        assert!(!allowed(Role::Viewer, &p, "/devices/x/power"));
+        assert!(!allowed(Role::Viewer, &p, "/devices/x/kvm/sessions"));
+        assert!(!allowed(Role::Viewer, &g, "/audit"));
+        assert!(!allowed(Role::Viewer, &g, "/users"));
+        assert!(allowed(Role::Viewer, &p, "/auth/logout"));
+        assert!(allowed(Role::Viewer, &p, "/auth/change-password"));
+        // Operator: operates devices, no admin changes.
+        assert!(allowed(Role::Operator, &p, "/devices/x/power"));
+        assert!(allowed(Role::Operator, &p, "/devices/x/media/mount"));
+        assert!(allowed(Role::Operator, &p, "/bulk/power"));
+        assert!(allowed(Role::Operator, &p, "/tasks"));
+        assert!(!allowed(Role::Operator, &p, "/devices"));
+        assert!(!allowed(Role::Operator, &pa, "/devices/x"));
+        assert!(!allowed(Role::Operator, &d, "/devices/x"));
+        assert!(!allowed(Role::Operator, &pa, "/devices/x/amt-config"));
+        assert!(!allowed(Role::Operator, &p, "/devices/x/kvm/enable"));
+        assert!(!allowed(Role::Operator, &p, "/discovery/scan"));
+        assert!(!allowed(Role::Operator, &p, "/groups"));
+        assert!(allowed(Role::Operator, &g, "/groups"));
+        assert!(!allowed(Role::Operator, &g, "/notifications/channels"));
+        assert!(allowed(Role::Admin, &d, "/users/x"));
+    }
 }

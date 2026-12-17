@@ -95,6 +95,11 @@ pub fn routes() -> Router<AppState> {
         )
         .route("/images/{id}", delete(media::delete_image))
         .route("/audit", get(audit::list))
+        .route("/users", get(auth::users::list).post(auth::users::create))
+        .route(
+            "/users/{id}",
+            patch(auth::users::update).delete(auth::users::delete),
+        )
         .route(
             "/notifications/channels",
             get(crate::notify::list).post(crate::notify::create),

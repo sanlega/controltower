@@ -19,6 +19,7 @@ import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { LANGS, t, useLang } from '@/lib/i18n'
 import { useAuth } from '@/stores/auth'
+import { roleLabel } from '@/features/users/UsersCard'
 
 const nav = [
   { to: '/', label: 'Panel', icon: LayoutDashboard, end: true },
@@ -28,12 +29,12 @@ const nav = [
   { to: '/tasks', label: 'Tareas programadas', icon: CalendarClock },
   { to: '/media', label: 'Medios virtuales', icon: Disc3 },
   { to: '/inventory', label: 'Inventario', icon: Cpu },
-  { to: '/audit', label: 'Eventos y auditoría', icon: ScrollText },
+  { to: '/audit', label: 'Eventos y auditoría', icon: ScrollText, admin: true },
   { to: '/settings', label: 'Configuración', icon: Settings },
 ]
 
 export function Layout() {
-  const { username, clear } = useAuth()
+  const { username, role, clear } = useAuth()
   const ov = useOverview()
   const sessions = useSessions()
   const logout = async () => {
@@ -48,7 +49,7 @@ export function Layout() {
           <span className="font-semibold tracking-tight">AMT Control</span>
         </div>
         <nav className="flex-1 space-y-0.5 px-2">
-          {nav.map((n) => (
+          {nav.filter((n) => !n.admin || role === 'admin').map((n) => (
             <NavLink
               key={n.to}
               to={n.to}
@@ -73,7 +74,9 @@ export function Layout() {
             <Activity className="h-3.5 w-3.5" /> {t('{n} sesiones remotas', { n: sessions.data?.length ?? 0 })}
           </div>
           <div className="flex items-center justify-between pt-1">
-            <span className="truncate text-fg/80">{username}</span>
+            <span className="truncate text-fg/80" title={role ? roleLabel(role) : undefined}>
+              {username}
+            </span>
             <LangSwitch />
             <button onClick={logout} className="cursor-pointer text-muted hover:text-fg" title={t('Cerrar sesión')}>
               <LogOut className="h-4 w-4" />

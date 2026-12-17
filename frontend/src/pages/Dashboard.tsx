@@ -11,6 +11,7 @@ import { useDevices, useGroups, useOverview } from '@/hooks/queries'
 import type { Device } from '@/lib/types'
 import { cn, timeAgo } from '@/lib/utils'
 import { useUi } from '@/stores/ui'
+import { useIsAdmin } from '@/stores/auth'
 import { BulkBar } from './Bulk'
 import { t } from '@/lib/i18n'
 
@@ -34,6 +35,7 @@ export function DashboardPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [adding, setAdding] = useState(false)
   const [discovering, setDiscovering] = useState(false)
+  const isAdmin = useIsAdmin()
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase()
@@ -66,12 +68,16 @@ export function DashboardPage() {
             <Button onClick={() => devices.refetch()} variant="ghost" size="icon" title={t('Refrescar')}>
               <RefreshCw className={cn('h-4 w-4', devices.isFetching && 'animate-spin')} />
             </Button>
-            <Button variant="outline" onClick={() => setDiscovering(true)}>
-              <Radar className="h-4 w-4" /> {t('Buscar en la red')}
-            </Button>
-            <Button variant="primary" onClick={() => setAdding(true)}>
-              <Plus className="h-4 w-4" /> {t('Añadir equipo')}
-            </Button>
+            {isAdmin && (
+              <>
+                <Button variant="outline" onClick={() => setDiscovering(true)}>
+                  <Radar className="h-4 w-4" /> {t('Buscar en la red')}
+                </Button>
+                <Button variant="primary" onClick={() => setAdding(true)}>
+                  <Plus className="h-4 w-4" /> {t('Añadir equipo')}
+                </Button>
+              </>
+            )}
           </>
         }
       />

@@ -18,7 +18,7 @@ import { SettingsPage } from '@/pages/Settings'
 import { SolPage } from '@/pages/Sol'
 import { TasksPage } from '@/pages/Tasks'
 import { useLang } from '@/lib/i18n'
-import { useAuth } from '@/stores/auth'
+import { type Role, useAuth } from '@/stores/auth'
 
 export function App() {
   const { username, checked, set, markChecked } = useAuth()
@@ -29,8 +29,8 @@ export function App() {
 
   useEffect(() => {
     api
-      .get<{ username: string; csrf_token: string }>('/auth/me')
-      .then((r) => set(r.username, r.csrf_token))
+      .get<{ username: string; csrf_token: string; role: Role }>('/auth/me')
+      .then((r) => set(r.username, r.csrf_token, r.role))
       .catch(() => markChecked())
   }, [set, markChecked])
 

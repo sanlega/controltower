@@ -4,11 +4,13 @@ import { Button, Card, CardHeader, ErrorBox, Field, Input, toast } from '@/compo
 import { useSettings } from '@/hooks/queries'
 import { api } from '@/lib/api'
 import { formatBytes } from '@/lib/utils'
-import { useAuth } from '@/stores/auth'
+import { useAuth, useIsAdmin } from '@/stores/auth'
+import { UsersCard } from '@/features/users/UsersCard'
 import { t } from '@/lib/i18n'
 import { NotificationsCard } from '@/features/notify/NotificationsCard'
 
 export function SettingsPage() {
+  const isAdmin = useIsAdmin()
   const s = useSettings().data as
     | {
         allowed_cidrs: string[]
@@ -64,7 +66,8 @@ export function SettingsPage() {
     <div>
       <PageHeader title={t('Configuración')} subtitle={t('Los parámetros del servidor se cambian con variables de entorno (ver docs/deployment.md).')} />
       <div className="grid gap-4 p-6 lg:grid-cols-2">
-        <NotificationsCard />
+        {isAdmin && <UsersCard />}
+        {isAdmin && <NotificationsCard />}
         <Card>
           <CardHeader title={t('Servidor')} />
           <div className="px-4 py-2">
@@ -77,7 +80,7 @@ export function SettingsPage() {
           </div>
         </Card>
         <Card>
-          <CardHeader title={t('Cambiar contraseña de administrador')} />
+          <CardHeader title={t('Cambiar mi contraseña')} />
           <div className="space-y-3 p-4">
             <Field label={t('Contraseña actual')}>
               <Input type="password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} />
