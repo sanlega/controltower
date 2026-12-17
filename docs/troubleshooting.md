@@ -17,6 +17,7 @@
 | Subida de ISO: «Un proxy rechazó la petición por tamaño (HTTP 413)» | Un proxy o túnel delante de la app limita el cuerpo de cada petición por debajo del trozo (50 MB) | Sube el límite del proxy por encima de 64 MB (Cloudflare Tunnel admite 100 MB, así que basta) |
 | Subida de ISO cortada a medias | Red o túnel caído | Elige el mismo archivo otra vez: se reanuda desde el último trozo confirmado (las subidas sin terminar se borran a las 48 h) |
 | Arranque a BIOS no entra | Override no aplicado por el firmware | Mira la auditoría (`boot.*`) y repite; algunos firmwares requieren apagado completo |
+| Live ISO por IDE-R entra en «emergency mode» («Timed out starting DRM module load target») | El driver gráfico se carga desde el CD virtual, que es lento (~1 MB/s), y vence el timeout de systemd | En la shell: `systemctl cancel; modprobe i915; systemctl isolate graphical.target` (o instala y arranca desde disco) |
 
 Los motivos de cierre de KVM/SOL aparecen en la consola y en «Eventos y auditoría» (`kvm.session.end`).
 
@@ -46,7 +47,7 @@ Pasa la contraseña por variable de entorno; no la escribas en ficheros del repo
 | Reset con confirmación de estado final | ✅ |
 | Arranque a BIOS (override verificado + reset) | ✅ aceptado y verificado en AMT; la imagen no se pudo ver (sin monitor) |
 | KVM: autenticación, RFB, primer frame en < 1 s, puente a noVNC | ✅ |
-| KVM con imagen real | ⏳ pendiente: el equipo no tiene monitor (AMT envía negro y corta a ~28 s) |
+| KVM con imagen real | ✅ con emulador HDMI («dummy plug»): 1920×1080, teclado y texto pegado. Sin pantalla, AMT envía negro y corta a ~28 s |
 | SOL: sesión abierta y estable | ✅ (sin datos: el puerto serie no se usa) |
 | SOL: BIOS de HP (Startup Menu y BIOS Setup) con `UseSOL` | ✅ ANSI/CP437 en 80×25; flechas, Enter y teclas F (SCO: F1 = `ESC[M` … F10 = `ESC[V`, traducidas por la consola en modo BIOS) |
-| IDE-R: niveles 1 y 2 (redirección y dispositivo en firmware) | ✅. Arranque desde ISO **pendiente**: la BIOS de HP solo expone el CD virtual si el arranque lleva `UseIDER` (sin él no sale en F9 ni recibe comandos); con `UseIDER` lee el catálogo El Torito y el primer sector de la imagen EFI, y en la única prueba AMT dejó de responder justo después (hubo que quitar la corriente). Fallos vistos: cae a PXE |
+| IDE-R: arranque desde ISO (CachyOS live, UEFI) | ✅ (2026-12-17) hasta el escritorio por KVM. Hacía falta responder CHECK CONDITION (no «correcto») cuando no hay medio: si no, la BIOS de HP cree que hay disquete y se cuelga antes de mirar el CD. Y enviar heartbeat: AMT cierra la sesión tras ~60 s sin tráfico. Velocidad ~0,7 MB/s vía Tailscale; arranques gráficos pueden caer en «emergency mode» por el timeout de carga del driver DRM (ver tabla de arriba) |

@@ -106,16 +106,18 @@ async fn send(
         .map_err(|_| RedirError::Closed)
 }
 
+/// Ends a SCSI command: "good" status when `sense` is 0, otherwise CHECK CONDITION with the
+/// sense key/ASC/ASCQ. MeshCentral's port sends "good" for some not-ready cases (its flag is
+/// inverted); the HP BIOS then believes a floppy is present and hangs before probing the CD.
 async fn end_response(
     w: &mut protocol::WriteHalf,
     st: &mut State,
-    error: bool,
     sense: u8,
     dev: u8,
     asc: u8,
     asq: u8,
 ) -> Result<(), RedirError> {
-    let d: [u8; 23] = if error {
+    let d: [u8; 23] = if sense == 0 {
         [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xc5, 0, 3, 0, 0, 0, dev, 0x50, 0, 0, 0,
         ]
@@ -280,10 +282,10 @@ async fn read_media(
 ) -> Result<(), RedirError> {
     let total_blocks = st.size / st.block();
     if lba + blocks > total_blocks {
-        return end_response(w, st, true, 0x05, dev, 0x21, 0x00).await;
+        return end_response(w, st, 0x05, dev, 0x21, 0x00).await;
     }
     if blocks == 0 {
-        return end_response(w, st, true, 0x00, dev, 0x00, 0x00).await;
+        return end_response(w, st, 0x00, dev, 0x00, 0x00).await;
     }
     let mut off = lba * st.block();
     let mut remaining = (blocks * st.block()) as usize;
@@ -325,42 +327,42 @@ async fn handle_scsi(
         0x00 => {
             // TEST UNIT READY
             if !st.has(dev) {
-                return end_response(w, st, true, 0x02, dev, 0x3a, 0x00).await;
+                return end_response(w, st, 0x02, dev, 0x3a, 0x00).await;
             }
             if !st.ready {
                 st.ready = true;
-                return end_response(w, st, true, 0x06, dev, 0x28, 0x00).await; // medium changed -> ready
+                return end_response(w, st, 0x06, dev, 0x28, 0x00).await; // medium changed -> ready
             }
-            end_response(w, st, true, 0x00, dev, 0x00, 0x00).await
+            end_response(w, st, 0x00, dev, 0x00, 0x00).await
         }
         0x08 => {
             let lba = (((cdb[1] & 0x1f) as u64) << 16) | ((cdb[2] as u64) << 8) | cdb[3] as u64;
             let len = if cdb[4] == 0 { 256 } else { cdb[4] as u64 };
             read_media(w, st, stats, dev, lba, len, dma).await
         }
-        0x0a | 0x2a | 0x2e => end_response(w, st, true, 0x02, dev, 0x3a, 0x00).await, // read-only media
+        0x0a | 0x2a | 0x2e => end_response(w, st, 0x02, dev, 0x3a, 0x00).await, // read-only media
         0x1a => {
             // MODE SENSE(6)
             if cdb[2] == 0x3f && cdb[3] == 0 {
                 if !st.has(dev) {
-                    return end_response(w, st, true, 0x02, dev, 0x3a, 0x00).await;
+                    return end_response(w, st, 0x02, dev, 0x3a, 0x00).await;
                 }
                 let a = if dev == DEV_CD { 0x05 } else { 0x00 };
                 return data_to_host(w, st, dev, true, &[0, a, 0x80, 0], dma).await;
             }
-            end_response(w, st, true, 0x05, dev, 0x24, 0x00).await
+            end_response(w, st, 0x05, dev, 0x24, 0x00).await
         }
-        0x1b => end_response(w, st, true, 0, dev, 0, 0).await, // START/STOP (eject)
+        0x1b => end_response(w, st, 0, dev, 0, 0).await, // START/STOP (eject)
         0x1e => {
             if !st.has(dev) {
-                return end_response(w, st, true, 0x02, dev, 0x3a, 0x00).await;
+                return end_response(w, st, 0x02, dev, 0x3a, 0x00).await;
             }
-            end_response(w, st, true, 0x00, dev, 0x00, 0x00).await
+            end_response(w, st, 0x00, dev, 0x00, 0x00).await
         }
         0x23 => {
             // READ FORMAT CAPACITIES
             if !st.has(dev) || st.size == 0 {
-                return end_response(w, st, false, 0x05, dev, 0x24, 0x00).await;
+                return end_response(w, st, 0x05, dev, 0x24, 0x00).await;
             }
             let mut d = 8u32.to_be_bytes().to_vec();
             d.extend_from_slice(&[0x00, 0x00, 0x0b, 0x40, 0x02, 0x00, 0x02, 0x00]);
@@ -369,7 +371,7 @@ async fn handle_scsi(
         0x25 => {
             // READ CAPACITY: last LBA + block size
             if !st.has(dev) || st.size == 0 {
-                return end_response(w, st, false, 0x02, dev, 0x3a, 0x00).await;
+                return end_response(w, st, 0x02, dev, 0x3a, 0x00).await;
             }
             let last = (st.size / st.block()).saturating_sub(1) as u32;
             let mut d = last.to_be_bytes().to_vec();
@@ -380,7 +382,7 @@ async fn handle_scsi(
         0x43 => {
             // READ TOC
             if dev != DEV_CD {
-                return end_response(w, st, true, 0x05, dev, 0x20, 0x00).await;
+                return end_response(w, st, 0x05, dev, 0x20, 0x00).await;
             }
             let msf = cdb[1] & 0x02 != 0;
             let mut format = cdb[2] & 0x07;
@@ -399,7 +401,7 @@ async fn handle_scsi(
                     0x00, 0x12, 0x01, 0x01, 0x00, 0x14, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
                     0x14, 0xaa, 0x00, 0x00, 0x00, 0x00, 0x00,
                 ],
-                _ => return end_response(w, st, false, 0x05, dev, 0x24, 0x00).await,
+                _ => return end_response(w, st, 0x05, dev, 0x24, 0x00).await,
             };
             data_to_host(w, st, dev, true, d, dma).await
         }
@@ -416,7 +418,7 @@ async fn handle_scsi(
         0x4a => {
             // GET EVENT STATUS NOTIFICATION
             if cdb[1] != 0x01 && cdb[4] != 0x10 {
-                return end_response(w, st, true, 0x05, dev, 0x26, 0x01).await;
+                return end_response(w, st, 0x05, dev, 0x26, 0x01).await;
             }
             let present = if st.has(dev) { 0x02 } else { 0x00 };
             data_to_host(w, st, dev, true, &[0x00, present, 0x80, 0x00], dma).await
@@ -428,7 +430,7 @@ async fn handle_scsi(
             ]);
             send(w, st, 0x51, &d, true, false).await
         }
-        0x51 | 0x55 => end_response(w, st, cdb[0] == 0x55, 0x05, dev, 0x20, 0x00).await,
+        0x51 | 0x55 => end_response(w, st, 0x05, dev, 0x20, 0x00).await,
         0x5a => {
             // MODE SENSE(10)
             let buflen = be16(7);
@@ -437,7 +439,10 @@ async fn handle_scsi(
                 d.extend_from_slice(&8u32.to_be_bytes());
                 return data_to_host(w, st, dev, true, &d, dma).await;
             }
-            let sectors = if st.has(dev) { st.size / st.block() } else { 0 };
+            if !st.has(dev) {
+                return end_response(w, st, 0x02, dev, 0x3a, 0x00).await;
+            }
+            let sectors = st.size / st.block();
             let small = sectors <= 0xb40;
             let page: Option<&[u8]> = match (cdb[2] & 0x3f, dev == DEV_CD) {
                 (0x01, true) => Some(MODE_CD_ERR),
@@ -456,10 +461,10 @@ async fn handle_scsi(
             };
             match page {
                 Some(p) => data_to_host(w, st, dev, true, p, dma).await,
-                None => end_response(w, st, false, 0x05, dev, 0x20, 0x00).await,
+                None => end_response(w, st, 0x05, dev, 0x20, 0x00).await,
             }
         }
-        _ => end_response(w, st, false, 0x05, dev, 0x20, 0x00).await,
+        _ => end_response(w, st, 0x05, dev, 0x20, 0x00).await,
     }
 }
 
@@ -501,6 +506,8 @@ pub async fn run(
     send(&mut w, &mut st, 0x40, &open, false, false).await?;
 
     let mut rbuf = vec![0u8; 16 * 1024];
+    // AMT closes an idle session (~60 s) unless we heartbeat within the interval we announced.
+    let mut heartbeat = tokio::time::interval(Duration::from_secs(10));
     loop {
         // Process every complete message in the buffer.
         loop {
@@ -623,6 +630,7 @@ pub async fn run(
                 let _ = send(&mut w, &mut st, 0x42, &[], false, false).await; // CLOSE
                 return Ok("desmontado".into());
             }
+            _ = heartbeat.tick() => send(&mut w, &mut st, 0x4B, &[], false, false).await?,
             r = tokio::time::timeout(Duration::from_secs(90), rd.read(&mut rbuf)) => {
                 match r {
                     Err(_) => return Err(RedirError::Timeout),
